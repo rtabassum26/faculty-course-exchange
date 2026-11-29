@@ -1,0 +1,42 @@
+flowchart TD
+    Faculty["Faculty requester"]
+    Partner["Selected partner"]
+    Coordinator["Coordinator"]
+
+    subgraph Application["Django application"]
+        Requests["Request intake and field confirmation"]
+        Workflow["Partner lookup and exchange workflow"]
+        Retriever["Retrieve authorized review records"]
+        Validation["Validate AI fields and source references"]
+        Decision["Permission and conflict checks"]
+    end
+
+    AI["AI adapter: extraction and grounded summaries"]
+    Database[("PostgreSQL: assignments, requests, history")]
+    Tests["Automated tests and AI evaluation"]
+
+    Faculty -->|"Submit original text"| Requests
+    Requests -->|"Extract candidate fields"| AI
+    AI -->|"Candidate output"| Validation
+    Validation -->|"Extracted fields for human correction"| Faculty
+    Faculty -->|"Confirm fields and select exchange"| Workflow
+
+    Workflow <-->|"Find current assignments; store actions"| Database
+    Workflow -->|"Send selected exchange"| Partner
+    Partner -->|"Accept or decline"| Workflow
+
+    Workflow -->|"After acceptance"| Retriever
+    Database -->|"Confirmed request, consent, current assignments"| Retriever
+    Retriever -->|"Source-linked context for summary"| AI
+    Validation -->|"Validated summary"| Coordinator
+    Retriever -->|"Original source records"| Coordinator
+
+    Coordinator -->|"Approve or reject"| Decision
+    Decision -->|"Atomic swap on valid approval; record outcome"| Database
+    Database -->|"Status and history"| Workflow
+    Workflow -->|"Display outcome"| Faculty
+    Workflow -->|"Display outcome"| Partner
+
+    Tests -.->|"Permissions, states, races, rollback"| Decision
+    Tests -.->|"Workflow correctness"| Workflow
+    Tests -.->|"Extraction accuracy and summary grounding"| Validation
