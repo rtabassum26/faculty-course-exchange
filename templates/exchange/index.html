@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Faculty dashboard | Faculty Course Exchange{% endblock %}
+
+{% block content %}
+<h1>Faculty dashboard</h1>
+<p>Review your teaching assignments and exchange requests.</p>
+<p><a class="button" href="{% url 'exchange:request_create' %}">New exchange request</a></p>
+
+<section class="card">
+    <h2>Your assigned sections</h2>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Section ID</th>
+                    <th>Course</th>
+                    <th>Semester</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for section in sections %}
+                    <tr>
+                        <td>{{ section.section_id }}</td>
+                        <td>{{ section.course }}</td>
+                        <td>{{ section.semester }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="3">No teaching assignments found.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card">
+    <h2>Your exchange requests</h2>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Request</th>
+                    <th>Requester</th>
+                    <th>Partner</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for exchange in exchange_requests %}
+                    <tr>
+                        <td>#{{ exchange.pk }}</td>
+                        <td>{{ exchange.requester.username }}</td>
+                        <td>{{ exchange.partner.username|default:"Not selected" }}</td>
+                        <td>{{ exchange.get_status_display }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4">No exchange requests yet.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

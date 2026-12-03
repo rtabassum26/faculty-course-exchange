@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}New request | Faculty Course Exchange{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Request a course exchange</h1>
+    <p>
+        First, describe your request. Saving it does not contact a partner
+        or change any teaching assignments.
+    </p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+
+        <button type="submit">Save request</button>
+        <a href="{% url 'exchange:dashboard' %}">Back to dashboard</a>
+    </form>
+</section>
+{% endblock %}

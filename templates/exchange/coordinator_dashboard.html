@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Coordinator dashboard | Faculty Course Exchange{% endblock %}
+
+{% block content %}
+<h1>Coordinator dashboard</h1>
+<p>{{ pending_count }} request{{ pending_count|pluralize }} awaiting review.</p>
+
+<section class="card">
+    <h2>Exchange requests</h2>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Request</th>
+                    <th>Requester</th>
+                    <th>Partner</th>
+                    <th>Status</th>
+                    <th>Submitted</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for exchange in exchange_requests %}
+                    <tr>
+                        <td>#{{ exchange.pk }}</td>
+                        <td>{{ exchange.requester.username }}</td>
+                        <td>{{ exchange.partner.username|default:"Not selected" }}</td>
+                        <td>{{ exchange.get_status_display }}</td>
+                        <td>{{ exchange.created_at|date:"M j, Y, g:i a T" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5">No exchange requests yet.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

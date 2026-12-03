@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Log in | Faculty Course Exchange{% endblock %}
+
+{% block content %}
+<section class="card login-card">
+    <h1>Log in</h1>
+    <p>Use your synthetic faculty or coordinator account.</p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+
+        {% if next %}
+            <input type="hidden" name="next" value="{{ next }}">
+        {% endif %}
+
+        <button type="submit">Log in</button>
+    </form>
+</section>
+{% endblock %}

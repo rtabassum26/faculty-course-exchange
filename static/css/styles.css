@@ -1,0 +1,126 @@
+:root {
+    font-family: system-ui, sans-serif;
+    color: #172b3a;
+    background: #f3f6fa;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+.site-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 1rem 5%;
+    background: #173b50;
+    color: white;
+}
+
+.brand {
+    color: white;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.account {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.container {
+    width: min(1100px, 92%);
+    margin: 2rem auto;
+}
+
+.card {
+    background: white;
+    border: 1px solid #dce3eb;
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.login-card {
+    max-width: 440px;
+    margin: 3rem auto;
+}
+
+input,
+select,
+textarea {
+    width: 100%;
+    padding: 0.7rem;
+    border: 1px solid #8695a5;
+    border-radius: 6px;
+    font: inherit;
+}
+
+label {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-weight: 600;
+}
+
+button,
+.button {
+    display: inline-block;
+    padding: 0.7rem 1rem;
+    background: #175f74;
+    border: 0;
+    border-radius: 6px;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.secondary {
+    background: #365a70;
+}
+
+a {
+    color: #175f74;
+}
+
+.table-wrapper {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    padding: 0.85rem;
+    text-align: left;
+    border-bottom: 1px solid #e2e8ef;
+}
+
+th {
+    background: #edf3f7;
+}
+
+.notice {
+    padding: 1rem;
+    background: #e2f2ed;
+    border-left: 4px solid #22735c;
+}
+
+.errorlist {
+    color: #a12323;
+}
+
+.footer {
+    font-size: 0.85rem;
+    color: #526375;
+}
