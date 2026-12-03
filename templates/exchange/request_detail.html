@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Request #{{ exchange.pk }} | Faculty Course Exchange{% endblock %}
+
+{% block content %}
+<h1>Exchange request #{{ exchange.pk }}</h1>
+
+<section class="card">
+    <p><strong>Status:</strong> {{ exchange.get_status_display }}</p>
+    <p><strong>Requester:</strong> {{ exchange.requester.username }}</p>
+    <p>
+        <strong>Partner:</strong>
+        {{ exchange.partner.username|default:"Not selected" }}
+    </p>
+
+    <h2>Original request</h2>
+    <p style="white-space: pre-wrap;">{{ exchange.original_text }}</p>
+
+    {% if exchange.confirmed_at %}
+        <h2>Confirmed exchange</h2>
+        <p><strong>Offered section:</strong> {{ exchange.requester_section }}</p>
+        <p><strong>Requested section:</strong> {{ exchange.partner_section }}</p>
+        <p><strong>Reason:</strong> {{ exchange.confirmed_fields.reason }}</p>
+        <p>
+            <strong>Partner response:</strong>
+            {{ exchange.get_partner_response_display }}
+        </p>
+    {% endif %}
+
+    {% if decision %}
+        <h2>Coordinator decision</h2>
+        <p>{{ decision.get_action_display }}</p>
+        {% if decision.reason %}
+            <p><strong>Reason:</strong> {{ decision.reason }}</p>
+        {% endif %}
+    {% endif %}
+
+    {% if exchange.status == "CONFLICTED" %}
+        <p>
+            Assignments changed after confirmation. This exchange was
+            blocked; submit a new request using current assignments.
+        </p>
+    {% endif %}
+</section>
+
+{% if can_confirm %}
+<section class="card">
+    <a class="button"
+       href="{% url 'exchange:request_confirm' exchange.pk %}">
+        Find partners and confirm
+    </a>
+</section>
+{% endif %}
+
+{% if can_respond %}
+<section class="card">
+    <h2>Your response</h2>
+    <p>Acceptance sends the exchange to the coordinator for review.</p>
+
+    <form method="post"
+          action="{% url 'exchange:request_respond' exchange.pk %}">
+        {% csrf_token %}
+        <button type="submit" name="response" value="ACCEPTED">
+            Accept
+        </button>
+        <button type="submit" name="response" value="DECLINED"
+                class="secondary">
+            Decline
+        </button>
+    </form>
+</section>
+{% endif %}
+
+{% if can_cancel %}
+<section class="card">
+    <form method="post"
+          action="{% url 'exchange:request_cancel' exchange.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="secondary">Cancel request</button>
+    </form>
+</section>
+{% endif %}
+
+<section class="card">
+    <h2>Request history</h2>
+
+    <ul>
+        {% for event in history %}
+            <li>
+                {{ event.created_at|date:"M j, Y, g:i a T" }}
+                — {{ event.action }}
+                — {{ event.actor.username|default:"System" }}
+                {% if event.new_state %}
+                    — {{ event.new_state }}
+                {% endif %}
+            </li>
+        {% empty %}
+            <li>No recorded events.</li>
+        {% endfor %}
+    </ul>
+</section>
+
+<p><a href="{% url 'exchange:dashboard' %}">Back to dashboard</a></p>
+{% endblock %}

@@ -86,7 +86,7 @@ def request_create(request):
             "Its status is Submitted.",
         )
 
-        return redirect("exchange:dashboard")
+        return redirect("exchange:request_confirm", request_id=exchange.pk)
 
     return render(
         request,

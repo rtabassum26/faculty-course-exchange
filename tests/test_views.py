@@ -1,4 +1,4 @@
-"""Browser-level tests for request submission and access control."""
+"""Browser tests for request submission."""
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -29,24 +29,32 @@ class SubmissionViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.url.startswith(reverse("login")))
 
-    def test_faculty_can_submit_and_see_request_on_dashboard(self):
+    def test_submission_redirects_to_confirmation_and_preserves_original(self):
         self.client.force_login(self.faculty)
         original = "  Exchange CSE101 for CSE102, please.\n"
 
         response = self.client.post(
             reverse("exchange:request_create"),
             {"original_text": original},
-            follow=True,
         )
 
-        self.assertEqual(response.status_code, 200)
-
         exchange = ExchangeRequest.objects.get()
+
+        self.assertRedirects(
+            response,
+            reverse(
+                "exchange:request_confirm",
+                args=[exchange.pk],
+            ),
+        )
+
         self.assertEqual(exchange.requester_id, self.faculty.pk)
         self.assertEqual(exchange.original_text, original)
         self.assertEqual(exchange.status, RequestStatus.SUBMITTED)
         self.assertEqual(exchange.history.count(), 1)
-        self.assertContains(response, f"#{exchange.pk}")
+
+        dashboard = self.client.get(reverse("exchange:dashboard"))
+        self.assertContains(dashboard, f"#{exchange.pk}")
 
     def test_blank_submission_shows_error_without_creating_request(self):
         self.client.force_login(self.faculty)

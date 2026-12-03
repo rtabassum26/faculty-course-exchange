@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import views
+from . import request_views, views
 
 
 app_name = "exchange"
@@ -13,5 +13,25 @@ urlpatterns = [
         "requests/new/",
         views.request_create,
         name="request_create",
+    ),
+    path(
+        "requests/<int:request_id>/",
+        request_views.request_detail,
+        name="request_detail",
+    ),
+    path(
+        "requests/<int:request_id>/confirm/",
+        request_views.request_confirm,
+        name="request_confirm",
+    ),
+    path(
+        "requests/<int:request_id>/respond/",
+        request_views.request_respond,
+        name="request_respond",
+    ),
+    path(
+        "requests/<int:request_id>/cancel/",
+        request_views.request_cancel,
+        name="request_cancel",
     ),
 ]

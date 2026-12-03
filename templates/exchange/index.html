@@ -52,7 +52,7 @@
             <tbody>
                 {% for exchange in exchange_requests %}
                     <tr>
-                        <td>#{{ exchange.pk }}</td>
+                        <td><a href="{% url 'exchange:request_detail' exchange.pk %}">#{{ exchange.pk }}</a></td>
                         <td>{{ exchange.requester.username }}</td>
                         <td>{{ exchange.partner.username|default:"Not selected" }}</td>
                         <td>{{ exchange.get_status_display }}</td>

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Confirm exchange | Faculty Course Exchange{% endblock %}
+
+{% block content %}
+<h1>Confirm request #{{ exchange.pk }}</h1>
+
+<section class="card">
+    <h2>Your original request</h2>
+    <p style="white-space: pre-wrap;">{{ exchange.original_text }}</p>
+    <p>
+        Select the exact sections and confirm your reason.
+        This step currently uses manual entry; AI extraction is not
+        connected yet.
+    </p>
+</section>
+
+<section class="card">
+    <h2>1. Find exchange partners</h2>
+
+    <form method="get">
+        {{ lookup_form.as_p }}
+        <button type="submit">Find partners</button>
+    </form>
+</section>
+
+{% if confirmation_form %}
+<section class="card">
+    <h2>2. Select and confirm</h2>
+
+    <p>You offer: <strong>{{ offered_section }}</strong></p>
+    <p>You want: <strong>{{ desired_course }}</strong></p>
+
+    {% if confirmation_form.fields.partner_section.queryset.exists %}
+        <form method="post">
+            {% csrf_token %}
+
+            <input type="hidden" name="requester_section"
+                   value="{{ offered_section.pk }}">
+            <input type="hidden" name="desired_course"
+                   value="{{ desired_course.pk }}">
+
+            {{ confirmation_form.as_p }}
+
+            <p>
+                Sending fixes the partner and sections for this request.
+                It does not reserve or change assignments.
+            </p>
+
+            <button type="submit">Confirm and send to partner</button>
+        </form>
+    {% else %}
+        <p>No eligible partner sections were found in this semester.</p>
+    {% endif %}
+</section>
+{% endif %}
+
+<p>
+    <a href="{% url 'exchange:request_detail' exchange.pk %}">
+        Back to request
+    </a>
+</p>
+{% endblock %}
