@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block title %}Review #{{ exchange.pk }} | Faculty Course Exchange{% endblock %}
+
+{% block content %}
+<h1>Review exchange #{{ exchange.pk }}</h1>
+
+<section class="card">
+    <h2>Request records</h2>
+
+    <p><strong>Status:</strong> {{ exchange.get_status_display }}</p>
+    <p><strong>Requester:</strong> {{ exchange.requester.username }}</p>
+    <p>
+        <strong>Partner:</strong>
+        {{ exchange.partner.username|default:"Not selected" }}
+    </p>
+
+    <h3>Original request</h3>
+    <p style="white-space: pre-wrap;">{{ exchange.original_text }}</p>
+
+    {% if exchange.confirmed_at %}
+        <p>
+            <strong>Confirmed reason:</strong>
+            {{ exchange.confirmed_fields.reason }}
+        </p>
+        <p>
+            <strong>Partner response:</strong>
+            {{ exchange.get_partner_response_display }}
+        </p>
+        <p>
+            <strong>Response recorded:</strong>
+            {{ exchange.partner_responded_at|date:"M j, Y, g:i a T" }}
+        </p>
+    {% endif %}
+</section>
+
+{% if exchange.confirmed_at %}
+<section class="card">
+    <h2>Current assignments and confirmed expectations</h2>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Section</th>
+                    <th>Expected owner</th>
+                    <th>Current owner</th>
+                    <th>Expected version</th>
+                    <th>Current version</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>{{ exchange.requester_section.section_id }}</td>
+                    <td>{{ exchange.requester.username }}</td>
+                    <td>{{ exchange.requester_section.assigned_faculty.username }}</td>
+                    <td>{{ exchange.expected_requester_version }}</td>
+                    <td>{{ exchange.requester_section.assignment_version }}</td>
+                </tr>
+                <tr>
+                    <td>{{ exchange.partner_section.section_id }}</td>
+                    <td>{{ exchange.partner.username }}</td>
+                    <td>{{ exchange.partner_section.assigned_faculty.username }}</td>
+                    <td>{{ exchange.expected_partner_version }}</td>
+                    <td>{{ exchange.partner_section.assignment_version }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>
+        This table compares current records with the confirmation snapshot.
+        After approval, changed owners and versions are expected.
+        Approval independently rechecks assignments before updating them.
+    </p>
+</section>
+{% endif %}
+
+<section class="card">
+    <h2>AI assistance</h2>
+    <p>
+        AI summaries are not connected yet.
+        Review the original and confirmed records above.
+    </p>
+</section>
+
+<section class="card">
+    <h2>Coordinator decision</h2>
+
+    {% if can_decide %}
+        <form method="post"
+              action="{% url 'exchange:request_decide' exchange.pk %}">
+            {% csrf_token %}
+            {{ form.as_p }}
+
+            <p>
+                Approval swaps both assignments only if the confirmed
+                owners and versions still match.
+            </p>
+
+            <button type="submit">Record decision</button>
+        </form>
+    {% else %}
+        {% if form.non_field_errors %}
+            {{ form.non_field_errors }}
+        {% endif %}
+
+        {% if decision %}
+            <p><strong>Decision:</strong> {{ decision.get_action_display }}</p>
+            <p><strong>Coordinator:</strong> {{ decision.coordinator.username }}</p>
+            {% if decision.reason %}
+                <p><strong>Reason:</strong> {{ decision.reason }}</p>
+            {% endif %}
+        {% else %}
+            <p>This request is not awaiting a coordinator decision.</p>
+        {% endif %}
+
+        {% if exchange.status == "CONFLICTED" %}
+            <p>
+                Approval was blocked because current assignments no longer
+                matched the confirmed exchange. A new request is required.
+            </p>
+        {% endif %}
+    {% endif %}
+</section>
+
+<section class="card">
+    <h2>History</h2>
+    <ul>
+        {% for event in history %}
+            <li>
+                {{ event.created_at|date:"M j, Y, g:i a T" }}
+                — {{ event.action }}
+                — {{ event.actor.username|default:"System" }}
+            </li>
+        {% endfor %}
+    </ul>
+</section>
+
+<p><a href="{% url 'exchange:dashboard' %}">Back to dashboard</a></p>
+{% endblock %}

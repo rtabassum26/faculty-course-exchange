@@ -1,0 +1,214 @@
+"""Browser tests for coordinator review and decisions."""
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from exchange.models import Course, CourseSection, Decision
+from exchange.services.confirmation import confirm_request
+from exchange.services.requests import submit_request
+from exchange.services.responses import respond_to_request
+from exchange.states import PartnerResponse, RequestStatus
+
+
+class CoordinatorPageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+
+        faculty_group = Group.objects.create(name="Faculty")
+        coordinator_group = Group.objects.create(name="Coordinator")
+
+        coordinator_group.permissions.add(
+            Permission.objects.get(
+                content_type__app_label="exchange",
+                content_type__model="exchangerequest",
+                codename="review_exchange",
+            )
+        )
+
+        cls.requester = User.objects.create_user(username="requester")
+        cls.partner = User.objects.create_user(username="partner")
+        cls.coordinator = User.objects.create_user(username="coordinator")
+
+        cls.requester.groups.add(faculty_group)
+        cls.partner.groups.add(faculty_group)
+        cls.coordinator.groups.add(coordinator_group)
+
+        current_course = Course.objects.create(
+            code="CSE101",
+            title="Programming",
+        )
+        cls.desired_course = Course.objects.create(
+            code="CSE102",
+            title="Object-Oriented Programming",
+        )
+
+        cls.offered = CourseSection.objects.create(
+            section_id="CSE101-F2026-1",
+            course=current_course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=cls.requester,
+        )
+        cls.wanted = CourseSection.objects.create(
+            section_id="CSE102-F2026-1",
+            course=cls.desired_course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=cls.partner,
+        )
+
+    def setUp(self):
+        exchange = submit_request(
+            requester=self.requester,
+            original_text="Please exchange CSE101 for CSE102.",
+        )
+        exchange = confirm_request(
+            requester=self.requester,
+            request_id=exchange.pk,
+            requester_section_id=self.offered.pk,
+            partner_section_id=self.wanted.pk,
+            desired_course_id=self.desired_course.pk,
+            reason="Teaching interests.",
+        )
+        self.exchange = respond_to_request(
+            partner=self.partner,
+            request_id=exchange.pk,
+            response=PartnerResponse.ACCEPTED,
+        )
+
+        self.client.force_login(self.coordinator)
+
+    def url(self, name):
+        return reverse(
+            f"exchange:{name}",
+            args=[self.exchange.pk],
+        )
+
+    def test_review_displays_sources_and_current_assignments(self):
+        response = self.client.get(self.url("request_review"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.exchange.original_text)
+        self.assertContains(response, self.offered.section_id)
+        self.assertContains(response, self.wanted.section_id)
+        self.assertContains(response, "Teaching interests.")
+
+    def test_faculty_cannot_review_or_decide(self):
+        self.client.force_login(self.requester)
+
+        review = self.client.get(self.url("request_review"))
+        decision = self.client.post(
+            self.url("request_decide"),
+            {"action": "APPROVE"},
+        )
+
+        self.assertEqual(review.status_code, 403)
+        self.assertEqual(decision.status_code, 403)
+        self.assertFalse(Decision.objects.exists())
+
+    def test_approval_from_browser_swaps_assignments(self):
+        response = self.client.post(
+            self.url("request_decide"),
+            {"action": "APPROVE", "reason": ""},
+        )
+
+        self.assertRedirects(response, self.url("request_review"))
+
+        self.exchange.refresh_from_db()
+        self.offered.refresh_from_db()
+        self.wanted.refresh_from_db()
+
+        self.assertEqual(self.exchange.status, RequestStatus.APPROVED)
+        self.assertEqual(
+            self.offered.assigned_faculty_id,
+            self.partner.pk,
+        )
+        self.assertEqual(
+            self.wanted.assigned_faculty_id,
+            self.requester.pk,
+        )
+        self.assertEqual(self.offered.assignment_version, 2)
+        self.assertEqual(self.wanted.assignment_version, 2)
+
+    def test_rejection_records_reason(self):
+        response = self.client.post(
+            self.url("request_decide"),
+            {"action": "REJECT", "reason": "Cannot accommodate this swap."},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.exchange.refresh_from_db()
+
+        self.assertEqual(self.exchange.status, RequestStatus.REJECTED)
+        self.assertEqual(
+            self.exchange.decision.reason,
+            "Cannot accommodate this swap.",
+        )
+
+    def test_blank_rejection_reason_displays_error(self):
+        response = self.client.post(
+            self.url("request_decide"),
+            {"action": "REJECT", "reason": "   "},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "A rejection reason is required.")
+
+        self.exchange.refresh_from_db()
+        self.assertEqual(
+            self.exchange.status,
+            RequestStatus.PENDING_REVIEW,
+        )
+        self.assertFalse(Decision.objects.exists())
+
+    def test_repeated_decision_returns_conflict(self):
+        self.client.post(
+            self.url("request_decide"),
+            {"action": "APPROVE"},
+        )
+        response = self.client.post(
+            self.url("request_decide"),
+            {"action": "APPROVE"},
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Decision.objects.count(), 1)
+
+    def test_stale_assignment_blocks_browser_approval(self):
+        CourseSection.objects.filter(pk=self.offered.pk).update(
+            assignment_version=2,
+        )
+
+        response = self.client.post(
+            self.url("request_decide"),
+            {"action": "APPROVE"},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.exchange.refresh_from_db()
+
+        self.assertEqual(self.exchange.status, RequestStatus.CONFLICTED)
+        self.assertFalse(Decision.objects.exists())
+
+    def test_get_cannot_record_decision(self):
+        response = self.client.get(self.url("request_decide"))
+
+        self.assertEqual(response.status_code, 405)
+        self.assertFalse(Decision.objects.exists())
+
+    def test_decision_requires_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.coordinator)
+
+        response = client.post(
+            self.url("request_decide"),
+            {"action": "APPROVE"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Decision.objects.exists())
