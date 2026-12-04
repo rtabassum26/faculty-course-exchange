@@ -4,15 +4,11 @@
 
 {% block content %}
 <h1>Confirm request #{{ exchange.pk }}</h1>
-
+{% include "exchange/extraction_panel.html" %}
 <section class="card">
     <h2>Your original request</h2>
     <p style="white-space: pre-wrap;">{{ exchange.original_text }}</p>
-    <p>
-        Select the exact sections and confirm your reason.
-        This step currently uses manual entry; AI extraction is not
-        connected yet.
-    </p>
+    <p>Select the exact sections and confirm your reason using the original request and any AI candidates above.</p>
 </section>
 
 <section class="card">

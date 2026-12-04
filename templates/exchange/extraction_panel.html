@@ -1,0 +1,56 @@
+<section class="card">
+    <h2>AI-assisted extraction</h2>
+
+    <p>
+        AI suggests fields from your original text. Check each suggestion
+        and its source quote. You remain responsible for selecting the
+        correct sections and confirming the reason.
+    </p>
+
+    <form method="post"
+          action="{% url 'exchange:request_extract' exchange.pk %}">
+        {% csrf_token %}
+        <button type="submit">Extract request details with AI</button>
+    </form>
+
+    <p>You can skip AI and complete the fields manually below.</p>
+
+    {% if exchange.extracted_fields %}
+        <h3>AI-generated candidates — human confirmation required</h3>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Field</th>
+                        <th>Candidate</th>
+                        <th>Quote from your original request</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Current course</td>
+                        <td>{{ exchange.extracted_fields.current_course.value|default:"Not identified" }}</td>
+                        <td>{{ exchange.extracted_fields.current_course.source_quote|default:"—" }}</td>
+                    </tr>
+                    <tr>
+                        <td>Desired course</td>
+                        <td>{{ exchange.extracted_fields.desired_course.value|default:"Not identified" }}</td>
+                        <td>{{ exchange.extracted_fields.desired_course.source_quote|default:"—" }}</td>
+                    </tr>
+                    <tr>
+                        <td>Reason</td>
+                        <td>{{ exchange.extracted_fields.reason.value|default:"Not identified" }}</td>
+                        <td>{{ exchange.extracted_fields.reason.source_quote|default:"—" }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <p>
+            These are the latest validated candidates, not confirmed
+            exchange details. Missing or incorrect fields must be entered
+            or corrected manually.
+        </p>
+    {% endif %}
+</section>
