@@ -9,6 +9,7 @@ from django.db import DatabaseError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
+from exchange.ai.summary_services import review_summary_context
 from exchange.coordinator_forms import DecisionForm
 from exchange.models import Decision, ExchangeRequest
 from exchange.permissions import require_coordinator
@@ -34,18 +35,25 @@ def _get_exchange(request_id):
 
 
 def _render_review(request, exchange, form=None, status=200):
+    context = {
+        "exchange": exchange,
+        "form": DecisionForm() if form is None else form,
+        "can_decide": exchange.status == RequestStatus.PENDING_REVIEW,
+        "decision": Decision.objects.filter(request=exchange).first(),
+        "history": exchange.history.select_related("actor"),
+    }
+
+    context.update(
+        review_summary_context(
+            coordinator=request.user,
+            request_id=exchange.pk,
+        )
+    )
+
     return render(
         request,
         "exchange/review.html",
-        {
-            "exchange": exchange,
-            "form": DecisionForm() if form is None else form,
-            "can_decide": (
-                exchange.status == RequestStatus.PENDING_REVIEW
-            ),
-            "decision": Decision.objects.filter(request=exchange).first(),
-            "history": exchange.history.select_related("actor"),
-        },
+        context,
         status=status,
     )
 
@@ -81,7 +89,6 @@ def request_decide(request, request_id):
         for message in error.messages:
             form.add_error(None, message)
 
-        # Reload in case another action already closed the request.
         exchange = _get_exchange(request_id)
         return _render_review(
             request,

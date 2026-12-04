@@ -1,0 +1,60 @@
+<section class="card">
+    <h2>AI-assisted review summary</h2>
+
+    {% if can_decide %}
+        <form method="post"
+              action="{% url 'exchange:request_summary' exchange.pk %}">
+            {% csrf_token %}
+            <button type="submit">Generate AI summary</button>
+        </form>
+    {% endif %}
+
+    {% if summary_stale %}
+        <p>
+            The previous summary is no longer current or usable.
+            Review the source records and regenerate while the request
+            is pending review.
+        </p>
+    {% elif summary_statements %}
+        <h3>AI-generated summary — verify against sources</h3>
+
+        <ul>
+            {% for statement in summary_statements %}
+                <li>
+                    {{ statement.text }}
+                    {% for source_id in statement.source_ids %}
+                        <a href="#{{ source_id }}">[{{ source_id }}]</a>
+                    {% endfor %}
+                </li>
+            {% endfor %}
+        </ul>
+
+        <p>
+            Model: {{ summary_artifact.model_version }}.
+            Prompt: {{ summary_artifact.prompt_version }}.
+            Generated:
+            {{ summary_artifact.created_at|date:"M j, Y, g:i a T" }}.
+        </p>
+
+        {% if summary_artifact.is_stub %}
+            <p><strong>Simulated output from a test adapter.</strong></p>
+        {% endif %}
+    {% else %}
+        <p>No current AI summary is available.</p>
+    {% endif %}
+
+    <p>
+        Format and source identifiers are checked automatically.
+        You must verify factual support. AI does not approve exchanges.
+        A summary is optional for making a human decision.
+    </p>
+
+    <h3>Retrieved source records</h3>
+
+    {% for source in summary_sources %}
+        <details id="{{ source.source_id }}">
+            <summary>{{ source.source_id }}</summary>
+            <pre style="white-space: pre-wrap;">{{ source.content }}</pre>
+        </details>
+    {% endfor %}
+</section>

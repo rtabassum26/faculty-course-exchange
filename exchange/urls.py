@@ -2,7 +2,13 @@
 
 from django.urls import path
 
-from . import ai_views, coordinator_views, request_views, views
+from . import (
+    ai_views,
+    coordinator_views,
+    request_views,
+    summary_views,
+    views,
+)
 
 
 app_name = "exchange"
@@ -43,6 +49,11 @@ urlpatterns = [
         "requests/<int:request_id>/review/",
         coordinator_views.request_review,
         name="request_review",
+    ),
+    path(
+        "requests/<int:request_id>/summary/",
+        summary_views.request_summary,
+        name="request_summary",
     ),
     path(
         "requests/<int:request_id>/decision/",

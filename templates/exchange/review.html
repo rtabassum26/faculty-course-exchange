@@ -69,20 +69,13 @@
     </div>
 
     <p>
-        This table compares current records with the confirmation snapshot.
         After approval, changed owners and versions are expected.
         Approval independently rechecks assignments before updating them.
     </p>
 </section>
 {% endif %}
 
-<section class="card">
-    <h2>AI assistance</h2>
-    <p>
-        AI summaries are not connected yet.
-        Review the original and confirmed records above.
-    </p>
-</section>
+{% include "exchange/summary_panel.html" %}
 
 <section class="card">
     <h2>Coordinator decision</h2>
@@ -117,8 +110,8 @@
 
         {% if exchange.status == "CONFLICTED" %}
             <p>
-                Approval was blocked because current assignments no longer
-                matched the confirmed exchange. A new request is required.
+                Approval was blocked because current assignments changed.
+                A new request is required.
             </p>
         {% endif %}
     {% endif %}
@@ -126,6 +119,7 @@
 
 <section class="card">
     <h2>History</h2>
+
     <ul>
         {% for event in history %}
             <li>
