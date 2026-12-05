@@ -60,6 +60,12 @@ class RequestPageTests(TestCase):
             requester=self.requester,
             original_text="Please exchange CSE101 for CSE102.",
         )
+        self.exchange.extracted_fields = {
+            "current_course": {"value": "CSE101", "source_quote": "CSE101"},
+            "desired_course": {"value": "CSE102", "source_quote": "CSE102"},
+            "reason": {"value": "Teaching interests", "source_quote": "Teaching interests"},
+        }
+        self.exchange.save(update_fields=["extracted_fields"])
 
     def url(self, name):
         return reverse(
@@ -91,7 +97,8 @@ class RequestPageTests(TestCase):
         response = self.client.get(self.url("request_detail"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, self.exchange.original_text)
+        self.assertContains(response, "Exchange request")
+        self.assertNotContains(response, self.exchange.original_text)
 
     def test_unrelated_faculty_cannot_view_request(self):
         self.client.force_login(self.outsider)
@@ -120,8 +127,7 @@ class RequestPageTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-        form = response.context["confirmation_form"]
-        candidates = form.fields["partner_section"].queryset
+        candidates = response.context["candidates"]
 
         self.assertEqual(
             list(candidates.values_list("pk", flat=True)),
@@ -132,8 +138,8 @@ class RequestPageTests(TestCase):
         self.client.force_login(self.requester)
 
         response = self.client.post(
-            self.url("request_confirm"),
-            self.confirmation_data(),
+            self.url("request_send"),
+            {"partner_section_id": self.wanted.pk},
         )
 
         self.assertRedirects(response, self.url("request_detail"))
@@ -177,18 +183,16 @@ class RequestPageTests(TestCase):
     def test_forged_partner_section_is_rejected(self):
         self.client.force_login(self.requester)
 
-        data = self.confirmation_data()
-        data["partner_section"] = self.other_semester.pk
+        data = {"partner_section_id": self.other_semester.pk}
 
         response = self.client.post(
-            self.url("request_confirm"),
+            self.url("request_send"),
             data,
+            follow=True,
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(
-            response.context["confirmation_form"].errors
-        )
+        self.assertContains(response, "no longer available")
 
         self.exchange.refresh_from_db()
         self.assertEqual(
@@ -272,7 +276,7 @@ class RequestPageTests(TestCase):
             RequestStatus.AWAITING_PARTNER,
         )
 
-    def test_dashboard_hides_unrelated_requests(self):
+    def test_request_list_hides_unrelated_requests(self):
         unrelated = submit_request(
             requester=self.outsider,
             original_text="An unrelated faculty request.",
@@ -280,7 +284,7 @@ class RequestPageTests(TestCase):
 
         self.client.force_login(self.requester)
 
-        response = self.client.get(reverse("exchange:dashboard"))
+        response = self.client.get(reverse("exchange:exchange_list"))
 
         visible_ids = list(
             response.context["exchange_requests"].values_list(

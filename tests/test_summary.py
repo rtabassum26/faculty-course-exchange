@@ -20,7 +20,7 @@ from exchange.ai.summary_services import (
 from exchange.models import AIArtifact, Course, CourseSection, Decision
 from exchange.services.confirmation import confirm_request
 from exchange.services.decisions import decide_request
-from exchange.services.requests import submit_request
+from exchange.services.requests import cancel_request, submit_request
 from exchange.services.responses import respond_to_request
 from exchange.states import PartnerResponse, RequestStatus
 
@@ -295,6 +295,7 @@ class SummaryIntegrationTests(TestCase):
         self.adapter.generate.assert_not_called()
 
     def test_partner_acceptance_is_required_for_generation(self):
+        cancel_request(requester=self.requester, request_id=self.exchange.pk)
         awaiting = self.make_exchange(accept=False)
 
         with self.assertRaises(ValidationError):

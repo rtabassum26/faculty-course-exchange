@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError
 from django.test import TestCase
 
-from exchange.models import Course, CourseSection, Decision
+from exchange.models import Course, CourseSection, Decision, ExchangeRequest
 from exchange.services.confirmation import confirm_request
 from exchange.services.decisions import decide_request
 from exchange.services.requests import cancel_request, submit_request
@@ -169,6 +169,7 @@ class DecisionTests(TestCase):
         self.assert_original_assignments()
 
     def test_partner_acceptance_is_required(self):
+        cancel_request(requester=self.requester, request_id=self.exchange.pk)
         awaiting = self.make_exchange(accept=False)
 
         with self.assertRaises(ValidationError):
@@ -256,7 +257,10 @@ class DecisionTests(TestCase):
         self.assert_original_assignments()
 
     def test_second_request_conflicts_after_first_uses_assignments(self):
-        competing = self.make_exchange()
+        # Preserve approval protection for duplicate requests imported from the old workflow.
+        competing = ExchangeRequest.objects.get(pk=self.exchange.pk)
+        competing.pk = None
+        competing.save()
 
         self.decide()
 

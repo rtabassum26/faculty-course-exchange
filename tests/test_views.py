@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import Client, TestCase
 from django.urls import reverse
+from unittest.mock import patch
+from exchange.ai.adapter import AIError
 
 from exchange.models import ExchangeRequest
 from exchange.states import RequestStatus
@@ -22,6 +24,15 @@ class SubmissionViewTests(TestCase):
 
         cls.faculty.groups.add(faculty_group)
         cls.coordinator.groups.add(coordinator_group)
+
+    def setUp(self):
+        provider_patch = patch("exchange.ai.services.GeminiAdapter")
+        self.provider = provider_patch.start()
+        self.provider.return_value.provider = "test"
+        self.provider.return_value.model_version = "test-model"
+        self.provider.return_value.is_stub = True
+        self.provider.return_value.generate.side_effect = AIError("Simulated unavailable provider")
+        self.addCleanup(provider_patch.stop)
 
     def test_anonymous_user_is_redirected_to_login(self):
         response = self.client.get(reverse("exchange:request_create"))
@@ -51,9 +62,9 @@ class SubmissionViewTests(TestCase):
         self.assertEqual(exchange.requester_id, self.faculty.pk)
         self.assertEqual(exchange.original_text, original)
         self.assertEqual(exchange.status, RequestStatus.SUBMITTED)
-        self.assertEqual(exchange.history.count(), 1)
+        self.assertEqual(exchange.history.count(), 2)
 
-        dashboard = self.client.get(reverse("exchange:dashboard"))
+        dashboard = self.client.get(reverse("exchange:exchange_list"))
         self.assertContains(dashboard, f"#{exchange.pk}")
 
     def test_blank_submission_shows_error_without_creating_request(self):

@@ -92,7 +92,7 @@ class ExtractionIntegrationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Find exchange partners")
+        self.assertContains(response, "Clarify missing or ambiguous information")
 
     def test_fabricated_quote_is_not_applied(self):
         result = make_result()
@@ -150,7 +150,7 @@ class ExtractionIntegrationTests(TestCase):
             response = self.client.post(self.url(), follow=True)
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "AI-generated candidates")
+        self.assertContains(response, "AI-extracted details")
         self.assertContains(response, "CSE101")
         self.assertContains(response, "it matches my interests.")
 

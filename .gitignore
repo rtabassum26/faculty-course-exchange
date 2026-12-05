@@ -4,3 +4,5 @@ __pycache__/
 *.py[cod]
 *.log
 db.sqlite3
+# Private generated demo credentials
+demo_credentials*.csv

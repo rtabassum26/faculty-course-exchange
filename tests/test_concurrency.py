@@ -10,7 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase
 
-from exchange.models import Course, CourseSection, Decision
+from exchange.models import Course, CourseSection, Decision, ExchangeRequest
 from exchange.services.confirmation import confirm_request
 from exchange.services.decisions import decide_request
 from exchange.services.requests import cancel_request, submit_request
@@ -112,6 +112,14 @@ class ConcurrentExchangeTests(TransactionTestCase):
                         request_id=request_id,
                         action=Decision.Action.APPROVE,
                     )
+                elif operation == "send":
+                    offered = CourseSection.objects.get(section_id="CSE101-F2026-1")
+                    wanted = CourseSection.objects.get(section_id="CSE102-F2026-1")
+                    result = confirm_request(
+                        requester=actor, request_id=request_id,
+                        requester_section_id=offered.pk, partner_section_id=wanted.pk,
+                        desired_course_id=wanted.course_id, reason="Teaching interests.",
+                    )
                 else:
                     result = cancel_request(
                         requester=actor,
@@ -143,7 +151,10 @@ class ConcurrentExchangeTests(TransactionTestCase):
 
     def test_competing_approvals_swap_shared_sections_only_once(self):
         first = self.make_accepted_exchange()
-        second = self.make_accepted_exchange()
+        # Historical duplicates can exist before the new send restriction.
+        second = ExchangeRequest.objects.get(pk=first.pk)
+        second.pk = None
+        second.save()
 
         results = self.race([
             ("approve", first.pk, self.coordinator.pk),
@@ -234,3 +245,13 @@ class ConcurrentExchangeTests(TransactionTestCase):
             self.wanted.assignment_version,
             expected_version,
         )
+
+    def test_concurrent_sends_for_same_course_allow_only_one_request(self):
+        first = submit_request(requester=self.requester, original_text="First draft")
+        second = submit_request(requester=self.requester, original_text="Second draft")
+        results = self.race([
+            ("send", first.pk, self.requester.pk),
+            ("send", second.pk, self.requester.pk),
+        ])
+        self.assertCountEqual(results, [RequestStatus.AWAITING_PARTNER, "REFUSED"])
+        self.assertEqual(ExchangeRequest.objects.filter(status=RequestStatus.AWAITING_PARTNER).count(), 1)
