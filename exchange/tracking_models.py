@@ -4,6 +4,38 @@ from django.conf import settings
 from django.db import models
 
 
+class Notification(models.Model):
+    """A private in-app update for one participant."""
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="exchange_notifications",
+    )
+    request = models.ForeignKey(
+        "exchange.ExchangeRequest", on_delete=models.PROTECT,
+        related_name="notifications",
+    )
+    kind = models.CharField(max_length=30)
+    message = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def title(self):
+        return {
+            "APPROVED": "Exchange approved", "REJECTED": "Exchange rejected",
+            "CONFLICTED": "Assignment conflict", "REQUEST_RECEIVED": "New exchange request",
+            "PARTNER_ACCEPTED": "Partner accepted", "PARTNER_DECLINED": "Partner declined",
+        }.get(self.kind, "Exchange update")
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [models.UniqueConstraint(
+            fields=["recipient", "request", "kind"],
+            name="unique_participant_request_notice",
+        )]
+
+
 class Decision(models.Model):
     """One final coordinator decision per request."""
 

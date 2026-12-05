@@ -8,7 +8,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 from django.views.decorators.http import require_POST
 
-from exchange.forms import ExchangeConfirmationForm, PartnerLookupForm
+from exchange.forms import ExtractionCorrectionForm, SendRequestForm
+from exchange.services.drafts import correct_draft, draft_values, resolve_draft, send_to_partner
 from exchange.models import Decision, ExchangeRequest
 from exchange.permissions import require_coordinator, require_faculty
 from exchange.services.confirmation import confirm_request
@@ -82,74 +83,61 @@ def request_detail(request, request_id):
 
 
 @login_required
-@require_http_methods(["GET", "POST"])
+@require_GET
 def request_confirm(request, request_id):
     require_faculty(request.user)
-
-    exchange = get_object_or_404(
-        ExchangeRequest,
-        pk=request_id,
-        requester=request.user,
-    )
-
+    exchange = get_object_or_404(ExchangeRequest, pk=request_id, requester=request.user)
     if exchange.status != RequestStatus.SUBMITTED:
-        messages.error(request, "This request is already sent or closed.")
         return redirect("exchange:request_detail", request_id=exchange.pk)
+    resolved = resolve_draft(requester=request.user, exchange=exchange)
+    initial = dict(resolved["values"])
+    initial["requester_section"] = initial.pop("requester_section_id", None)
+    return render(request, "exchange/confirm_request.html", {
+        "exchange": exchange, **resolved,
+        "correction_form": ExtractionCorrectionForm(requester=request.user, initial=initial),
+    })
 
-    data = request.POST if request.method == "POST" else request.GET
 
-    lookup_form = PartnerLookupForm(
-        data or None,
-        requester=request.user,
-    )
+@login_required
+@require_POST
+def request_correct(request, request_id):
+    require_faculty(request.user)
+    exchange = get_object_or_404(ExchangeRequest, pk=request_id, requester=request.user)
+    form = ExtractionCorrectionForm(request.POST, requester=request.user)
+    if form.is_valid():
+        values = {key: form.cleaned_data[key] for key in ("current_course", "desired_course", "reason")}
+        if form.cleaned_data.get("requester_section"):
+            values["requester_section_id"] = form.cleaned_data["requester_section"].pk
+        try:
+            correct_draft(requester=request.user, request_id=exchange.pk, values=values)
+        except ValidationError as error:
+            _show_validation_error(request, error)
+        else:
+            messages.success(request, "Corrections saved. Matching faculty have been refreshed.")
+    else:
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+    return redirect("exchange:request_confirm", request_id=exchange.pk)
 
-    confirmation_form = None
-    offered_section = None
-    desired_course = None
 
-    if lookup_form.is_bound and lookup_form.is_valid():
-        offered_section = lookup_form.cleaned_data["requester_section"]
-        desired_course = lookup_form.cleaned_data["desired_course"]
-
-        confirmation_form = ExchangeConfirmationForm(
-            request.POST if request.method == "POST" else None,
-            requester=request.user,
-            offered_section=offered_section,
-            desired_course=desired_course,
-        )
-
-        if request.method == "POST" and confirmation_form.is_valid():
-            try:
-                confirm_request(
-                    requester=request.user,
-                    request_id=exchange.pk,
-                    requester_section_id=offered_section.pk,
-                    partner_section_id=(
-                        confirmation_form.cleaned_data["partner_section"].pk
-                    ),
-                    desired_course_id=desired_course.pk,
-                    reason=confirmation_form.cleaned_data["reason"],
-                )
-            except ValidationError as error:
-                _show_validation_error(request, error)
-            else:
-                messages.success(request, "Exchange sent to your partner.")
-                return redirect(
-                    "exchange:request_detail",
-                    request_id=exchange.pk,
-                )
-
-    return render(
-        request,
-        "exchange/confirm_request.html",
-        {
-            "exchange": exchange,
-            "lookup_form": lookup_form,
-            "confirmation_form": confirmation_form,
-            "offered_section": offered_section,
-            "desired_course": desired_course,
-        },
-    )
+@login_required
+@require_POST
+def request_send(request, request_id):
+    require_faculty(request.user)
+    exchange = get_object_or_404(ExchangeRequest, pk=request_id, requester=request.user)
+    form = SendRequestForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Select a valid partner section.")
+        return redirect("exchange:request_confirm", request_id=exchange.pk)
+    try:
+        send_to_partner(requester=request.user, request_id=exchange.pk,
+                        partner_section_id=form.cleaned_data["partner_section_id"])
+    except ValidationError as error:
+        _show_validation_error(request, error)
+        return redirect("exchange:request_confirm", request_id=exchange.pk)
+    messages.success(request, "Request sent to the selected faculty member.")
+    return redirect("exchange:request_detail", request_id=exchange.pk)
 
 
 @login_required

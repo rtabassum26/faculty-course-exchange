@@ -33,6 +33,14 @@ class CourseSection(models.Model):
 
     section_number = models.CharField(max_length=10)
     semester = models.CharField(max_length=30)
+    weekday = models.IntegerField(
+        choices=[(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"),
+                 (3, "Thursday"), (4, "Friday"), (5, "Saturday"),
+                 (6, "Sunday")],
+        null=True, blank=True,
+    )
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
 
     assigned_faculty = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -57,6 +65,15 @@ class CourseSection(models.Model):
                 condition=models.Q(assignment_version__gte=1),
                 name="section_assignment_version_positive",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(weekday__isnull=True, start_time__isnull=True, end_time__isnull=True)
+                    | (models.Q(weekday__isnull=False, weekday__gte=0, weekday__lte=6,
+                                start_time__isnull=False, end_time__isnull=False)
+                       & models.Q(end_time__gt=models.F("start_time")))
+                ),
+                name="section_valid_schedule",
+            ),
         ]
 
     def __str__(self):
@@ -79,6 +96,7 @@ class ExchangeRequest(models.Model):
 
     # Candidate AI output stays separate from human-confirmed values.
     extracted_fields = models.JSONField(default=dict, blank=True)
+    draft_fields = models.JSONField(default=dict, blank=True)
     confirmed_fields = models.JSONField(default=dict, blank=True)
 
     # These fields remain empty until the requester selects an exchange.
@@ -203,4 +221,4 @@ class ExchangeRequest(models.Model):
     def __str__(self):
         return f"Exchange #{self.pk} — {self.get_status_display()}"
 
-from .tracking_models import AIArtifact, Decision, HistoryEvent  # noqa: E402,F401
+from .tracking_models import AIArtifact, Decision, HistoryEvent, Notification  # noqa: E402,F401

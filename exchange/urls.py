@@ -15,6 +15,12 @@ app_name = "exchange"
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("requests/", views.exchange_list, name="exchange_list"),
+    path("notifications/", views.notifications, name="notifications"),
+    path("notifications/read-all/", views.notifications_read_all, name="notifications_read_all"),
+    path("notifications/<int:notification_id>/read/", views.notification_read, name="notification_read"),
+    path("requests/<int:request_id>/correct/", request_views.request_correct, name="request_correct"),
+    path("requests/<int:request_id>/send/", request_views.request_send, name="request_send"),
     path(
         "requests/new/",
         views.request_create,
