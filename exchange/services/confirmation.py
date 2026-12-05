@@ -1,6 +1,7 @@
 """Confirm human-reviewed details and select one exact exchange."""
 
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -9,6 +10,7 @@ from exchange.permissions import require_faculty
 from exchange.states import RequestStatus
 
 from .history import record_event
+from .notifications import notify_participants
 
 
 @transaction.atomic
@@ -44,6 +46,9 @@ def confirm_request(
     if requester_section_id == partner_section_id:
         raise ValidationError("Select two different sections.")
 
+    # Serialize sends by the same requester, including separate draft requests.
+    get_user_model().objects.select_for_update(no_key=True).get(pk=requester.pk)
+
     # Lock both sections in a consistent order while capturing versions.
     sections = list(
         CourseSection.objects.select_for_update()
@@ -62,6 +67,18 @@ def confirm_request(
     if offered.assigned_faculty_id != requester.pk:
         raise ValidationError(
             "The offered section is not currently assigned to you."
+        )
+
+    active = ExchangeRequest.objects.filter(
+        requester=requester,
+        requester_section__course_id=offered.course_id,
+        requester_section__semester=offered.semester,
+        status__in=[RequestStatus.AWAITING_PARTNER, RequestStatus.PENDING_REVIEW],
+    ).exclude(pk=exchange.pk).first()
+    if active:
+        raise ValidationError(
+            f"Request #{active.pk} is already active for this course. "
+            "Wait for its outcome or cancel it before sending another request."
         )
 
     if wanted.assigned_faculty_id == requester.pk:
@@ -135,4 +152,9 @@ def confirm_request(
         },
     )
 
+    notify_participants(
+        exchange=exchange, kind="REQUEST_RECEIVED",
+        message=f"{requester.get_full_name() or requester.username} sent you exchange #{exchange.pk}.",
+        recipients={partner.pk},
+    )
     return exchange

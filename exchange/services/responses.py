@@ -9,6 +9,7 @@ from exchange.permissions import require_faculty
 from exchange.states import PartnerResponse, RequestStatus
 
 from .history import record_event
+from .notifications import notify_participants
 
 
 @transaction.atomic
@@ -65,4 +66,9 @@ def respond_to_request(*, partner, request_id, response):
         details={"response": response},
     )
 
+    notify_participants(
+        exchange=exchange, kind=action,
+        message=f"Exchange #{exchange.pk}: your partner {response.lower()} the request.",
+        recipients={exchange.requester_id},
+    )
     return exchange

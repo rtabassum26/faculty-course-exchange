@@ -8,6 +8,7 @@ from exchange.permissions import require_coordinator
 from exchange.states import PartnerResponse, RequestStatus
 
 from .history import record_event
+from .notifications import notify_participants
 
 
 def _record_outcome(*, exchange, coordinator, status, action, details):
@@ -24,6 +25,12 @@ def _record_outcome(*, exchange, coordinator, status, action, details):
         previous_state=previous_state,
         new_state=status,
         details=details,
+    )
+    notify_participants(
+        exchange=exchange, kind=status,
+        message=f"Exchange #{exchange.pk} was {exchange.get_status_display().lower()}."
+                + (f" Reason: {details.get('reason', '')[:180]}"
+                   if details.get("reason") else ""),
     )
 
 
