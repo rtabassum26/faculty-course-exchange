@@ -1,5 +1,6 @@
-"""Verify coordinator authority, swaps, conflicts, and rollback."""
+"""Verify coordinator authority, swaps, timetable checks, and rollback."""
 
+from datetime import time
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -8,7 +9,13 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError
 from django.test import TestCase
 
-from exchange.models import Course, CourseSection, Decision, ExchangeRequest
+from exchange.models import (
+    Course,
+    CourseSection,
+    Decision,
+    ExchangeRequest,
+    Notification,
+)
 from exchange.services.confirmation import confirm_request
 from exchange.services.decisions import decide_request
 from exchange.services.requests import cancel_request, submit_request
@@ -55,6 +62,9 @@ class DecisionTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.requester,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(10, 30),
         )
         cls.wanted = CourseSection.objects.create(
             section_id="CSE102-F2026-1",
@@ -62,6 +72,9 @@ class DecisionTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.partner,
+            weekday=1,
+            start_time=time(11),
+            end_time=time(12, 30),
         )
 
     def setUp(self):
@@ -99,6 +112,23 @@ class DecisionTests(TestCase):
             reason=reason,
         )
 
+    def add_section(self, *, owner, weekday, start_time, end_time):
+        course = Course.objects.create(
+            code="CSE103",
+            title="Data Structures",
+        )
+
+        return CourseSection.objects.create(
+            section_id="CSE103-F2026-1",
+            course=course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=owner,
+            weekday=weekday,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
     def assert_original_assignments(self):
         self.offered.refresh_from_db()
         self.wanted.refresh_from_db()
@@ -113,6 +143,44 @@ class DecisionTests(TestCase):
         )
         self.assertEqual(self.offered.assignment_version, 1)
         self.assertEqual(self.wanted.assignment_version, 1)
+
+    def assert_approval_blocked(self):
+        """A timetable refusal must leave the accepted exchange unchanged."""
+
+        notice_ids = set(
+            Notification.objects.filter(
+                request=self.exchange,
+            ).values_list("pk", flat=True)
+        )
+
+        with self.assertRaises(ValidationError):
+            self.decide()
+
+        self.exchange.refresh_from_db()
+
+        self.assertEqual(
+            self.exchange.status,
+            RequestStatus.PENDING_REVIEW,
+        )
+        self.assertEqual(
+            self.exchange.partner_response,
+            PartnerResponse.ACCEPTED,
+        )
+        self.assertFalse(
+            Decision.objects.filter(request=self.exchange).exists()
+        )
+        self.assertEqual(self.exchange.history.count(), 3)
+
+        self.assertSetEqual(
+            set(
+                Notification.objects.filter(
+                    request=self.exchange,
+                ).values_list("pk", flat=True)
+            ),
+            notice_ids,
+        )
+
+        self.assert_original_assignments()
 
     def test_approval_swaps_both_assignments_and_records_decision(self):
         exchange = self.decide()
@@ -169,7 +237,10 @@ class DecisionTests(TestCase):
         self.assert_original_assignments()
 
     def test_partner_acceptance_is_required(self):
-        cancel_request(requester=self.requester, request_id=self.exchange.pk)
+        cancel_request(
+            requester=self.requester,
+            request_id=self.exchange.pk,
+        )
         awaiting = self.make_exchange(accept=False)
 
         with self.assertRaises(ValidationError):
@@ -228,6 +299,12 @@ class DecisionTests(TestCase):
         self.assertFalse(Decision.objects.exists())
 
     def test_failure_after_section_updates_rolls_back_entire_approval(self):
+        notice_ids = set(
+            Notification.objects.filter(
+                request=self.exchange,
+            ).values_list("pk", flat=True)
+        )
+
         with patch(
             "exchange.services.decisions.Decision.objects.create",
             side_effect=DatabaseError("Simulated decision-write failure"),
@@ -243,6 +320,14 @@ class DecisionTests(TestCase):
         )
         self.assertFalse(Decision.objects.exists())
         self.assertEqual(self.exchange.history.count(), 3)
+        self.assertSetEqual(
+            set(
+                Notification.objects.filter(
+                    request=self.exchange,
+                ).values_list("pk", flat=True)
+            ),
+            notice_ids,
+        )
         self.assert_original_assignments()
 
     def test_cancelled_request_cannot_be_approved(self):
@@ -257,7 +342,7 @@ class DecisionTests(TestCase):
         self.assert_original_assignments()
 
     def test_second_request_conflicts_after_first_uses_assignments(self):
-        # Preserve approval protection for duplicate requests imported from the old workflow.
+        # Simulate a duplicate imported from the older workflow.
         competing = ExchangeRequest.objects.get(pk=self.exchange.pk)
         competing.pk = None
         competing.save()
@@ -279,3 +364,95 @@ class DecisionTests(TestCase):
 
         self.assertEqual(self.offered.assignment_version, 2)
         self.assertEqual(self.wanted.assignment_version, 2)
+
+    def test_new_requester_conflict_after_acceptance_blocks_approval(self):
+        self.add_section(
+            owner=self.requester,
+            weekday=1,
+            start_time=time(12),
+            end_time=time(13),
+        )
+
+        self.assert_approval_blocked()
+
+    def test_new_partner_conflict_after_acceptance_blocks_approval(self):
+        self.add_section(
+            owner=self.partner,
+            weekday=0,
+            start_time=time(10),
+            end_time=time(11),
+        )
+
+        self.assert_approval_blocked()
+
+    def test_missing_schedule_after_acceptance_blocks_approval(self):
+        CourseSection.objects.filter(pk=self.wanted.pk).update(
+            weekday=None,
+            start_time=None,
+            end_time=None,
+        )
+
+        self.assert_approval_blocked()
+
+    def test_rejection_remains_available_when_timetable_is_blocked(self):
+        self.add_section(
+            owner=self.partner,
+            weekday=0,
+            start_time=time(10),
+            end_time=time(11),
+        )
+
+        self.assert_approval_blocked()
+
+        exchange = self.decide(
+            action=Decision.Action.REJECT,
+            reason="The proposed exchange creates a timetable conflict.",
+        )
+
+        self.assertEqual(exchange.status, RequestStatus.REJECTED)
+        self.assertEqual(exchange.decision.action, Decision.Action.REJECT)
+        self.assertEqual(exchange.history.count(), 4)
+        self.assert_original_assignments()
+
+    def test_approval_succeeds_after_conflict_is_resolved(self):
+        additional = self.add_section(
+            owner=self.requester,
+            weekday=1,
+            start_time=time(12),
+            end_time=time(13),
+        )
+
+        self.assert_approval_blocked()
+
+        additional.weekday = 2
+        additional.save(update_fields=["weekday"])
+
+        exchange = self.decide()
+
+        self.assertEqual(exchange.status, RequestStatus.APPROVED)
+
+        self.offered.refresh_from_db()
+        self.wanted.refresh_from_db()
+
+        self.assertEqual(
+            self.offered.assigned_faculty_id,
+            self.partner.pk,
+        )
+        self.assertEqual(
+            self.wanted.assigned_faculty_id,
+            self.requester.pk,
+        )
+        self.assertEqual(self.offered.assignment_version, 2)
+        self.assertEqual(self.wanted.assignment_version, 2)
+
+    def test_back_to_back_class_after_acceptance_allows_approval(self):
+        self.add_section(
+            owner=self.requester,
+            weekday=1,
+            start_time=time(12, 30),
+            end_time=time(14),
+        )
+
+        exchange = self.decide()
+
+        self.assertEqual(exchange.status, RequestStatus.APPROVED)

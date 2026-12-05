@@ -1,0 +1,97 @@
+/* Single-row desktop header */
+
+.site-header {
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 1.25rem;
+}
+
+.site-header .brand {
+    flex-shrink: 0;
+    font-size: 1.05rem;
+}
+
+.site-header .header-navigation {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    min-width: 0;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+}
+
+/* Shared appearance for navigation and the faculty dropdown. */
+
+.site-header .header-navigation .nav-link,
+.site-header .account-menu-toggle {
+    padding: 0.6rem 0.8rem;
+    border: 1px solid #496477;
+    border-radius: var(--radius);
+    background: #213f53;
+    color: #ffffff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.site-header .header-navigation .nav-link:hover,
+.site-header .account-menu-toggle:hover,
+.site-header .account-menu[open] .account-menu-toggle {
+    border-color: #78b7b0;
+    background: #2c5165;
+    color: #ffffff;
+}
+
+.site-header .header-navigation .nav-link[aria-current="page"] {
+    border-color: #a9c8dc;
+    background: #2c5165;
+    color: #ffffff;
+}
+
+.site-header .account-menu {
+    z-index: 60;
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.site-header .account-menu-toggle {
+    max-width: 200px;
+}
+
+/* Responsive layout */
+
+@media (max-width: 1100px) {
+    .site-header {
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+
+    .site-header .account-menu {
+        margin-left: auto;
+    }
+
+    .site-header .header-navigation {
+        order: 3;
+        flex-basis: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        margin-left: 0;
+    }
+}
+
+@media (max-width: 480px) {
+    .site-header .brand {
+        font-size: 0.95rem;
+    }
+
+    .site-header .header-navigation .nav-link,
+    .site-header .account-menu-toggle {
+        padding: 0.55rem 0.65rem;
+        font-size: 0.8rem;
+    }
+}

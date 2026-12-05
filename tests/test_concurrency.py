@@ -1,6 +1,7 @@
 """PostgreSQL tests using separate connections and concurrent actions."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import time
 from threading import Barrier
 from unittest import skipUnless
 
@@ -28,7 +29,6 @@ class ConcurrentExchangeTests(TransactionTestCase):
 
         faculty_group = Group.objects.create(name="Faculty")
         coordinator_group = Group.objects.create(name="Coordinator")
-
         coordinator_group.permissions.add(
             Permission.objects.get(
                 content_type__app_label="exchange",
@@ -60,6 +60,9 @@ class ConcurrentExchangeTests(TransactionTestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=self.requester,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(10, 30),
         )
         self.wanted = CourseSection.objects.create(
             section_id="CSE102-F2026-1",
@@ -67,32 +70,41 @@ class ConcurrentExchangeTests(TransactionTestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=self.partner,
+            weekday=1,
+            start_time=time(11),
+            end_time=time(12, 30),
         )
 
-    def make_accepted_exchange(self):
+    def make_accepted_exchange(self, *, offered=None, wanted=None):
+        offered = self.offered if offered is None else offered
+        wanted = self.wanted if wanted is None else wanted
+
         exchange = submit_request(
             requester=self.requester,
-            original_text="Exchange CSE101 for CSE102.",
+            original_text=(
+                f"Exchange {offered.course.code} "
+                f"for {wanted.course.code}."
+            ),
         )
 
         exchange = confirm_request(
             requester=self.requester,
             request_id=exchange.pk,
-            requester_section_id=self.offered.pk,
-            partner_section_id=self.wanted.pk,
-            desired_course_id=self.desired_course.pk,
+            requester_section_id=offered.pk,
+            partner_section_id=wanted.pk,
+            desired_course_id=wanted.course_id,
             reason="Teaching interests.",
         )
 
         return respond_to_request(
-            partner=self.partner,
+            partner=wanted.assigned_faculty,
             request_id=exchange.pk,
             response=PartnerResponse.ACCEPTED,
         )
 
     @staticmethod
     def run_action(operation, request_id, actor_id, barrier):
-        """Run through a thread-local database connection."""
+        """Use a separate connection; database errors must fail the test."""
 
         close_old_connections()
 
@@ -113,18 +125,28 @@ class ConcurrentExchangeTests(TransactionTestCase):
                         action=Decision.Action.APPROVE,
                     )
                 elif operation == "send":
-                    offered = CourseSection.objects.get(section_id="CSE101-F2026-1")
-                    wanted = CourseSection.objects.get(section_id="CSE102-F2026-1")
-                    result = confirm_request(
-                        requester=actor, request_id=request_id,
-                        requester_section_id=offered.pk, partner_section_id=wanted.pk,
-                        desired_course_id=wanted.course_id, reason="Teaching interests.",
+                    offered = CourseSection.objects.get(
+                        section_id="CSE101-F2026-1",
                     )
-                else:
+                    wanted = CourseSection.objects.get(
+                        section_id="CSE102-F2026-1",
+                    )
+
+                    result = confirm_request(
+                        requester=actor,
+                        request_id=request_id,
+                        requester_section_id=offered.pk,
+                        partner_section_id=wanted.pk,
+                        desired_course_id=wanted.course_id,
+                        reason="Teaching interests.",
+                    )
+                elif operation == "cancel":
                     result = cancel_request(
                         requester=actor,
                         request_id=request_id,
                     )
+                else:
+                    raise ValueError(f"Unknown operation: {operation}")
             except ValidationError:
                 return "REFUSED"
 
@@ -151,7 +173,8 @@ class ConcurrentExchangeTests(TransactionTestCase):
 
     def test_competing_approvals_swap_shared_sections_only_once(self):
         first = self.make_accepted_exchange()
-        # Historical duplicates can exist before the new send restriction.
+
+        # Historical duplicates may exist from the older workflow.
         second = ExchangeRequest.objects.get(pk=first.pk)
         second.pk = None
         second.save()
@@ -206,7 +229,6 @@ class ConcurrentExchangeTests(TransactionTestCase):
             exchange.status,
             [RequestStatus.APPROVED, RequestStatus.CANCELLED],
         )
-
         self.assertEqual(
             exchange.history.filter(
                 action__in=["REQUEST_APPROVED", "REQUEST_CANCELLED"],
@@ -247,11 +269,126 @@ class ConcurrentExchangeTests(TransactionTestCase):
         )
 
     def test_concurrent_sends_for_same_course_allow_only_one_request(self):
-        first = submit_request(requester=self.requester, original_text="First draft")
-        second = submit_request(requester=self.requester, original_text="Second draft")
+        first = submit_request(
+            requester=self.requester,
+            original_text="First draft",
+        )
+        second = submit_request(
+            requester=self.requester,
+            original_text="Second draft",
+        )
+
         results = self.race([
             ("send", first.pk, self.requester.pk),
             ("send", second.pk, self.requester.pk),
         ])
-        self.assertCountEqual(results, [RequestStatus.AWAITING_PARTNER, "REFUSED"])
-        self.assertEqual(ExchangeRequest.objects.filter(status=RequestStatus.AWAITING_PARTNER).count(), 1)
+
+        self.assertCountEqual(
+            results,
+            [RequestStatus.AWAITING_PARTNER, "REFUSED"],
+        )
+        self.assertEqual(
+            ExchangeRequest.objects.filter(
+                status=RequestStatus.AWAITING_PARTNER,
+            ).count(),
+            1,
+        )
+
+    def test_concurrent_approvals_cannot_create_shared_faculty_overlap(self):
+        second_partner = get_user_model().objects.create_user(
+            username="second_partner",
+        )
+        second_partner.groups.add(Group.objects.get(name="Faculty"))
+
+        second_current_course = Course.objects.create(
+            code="CSE103",
+            title="Data Structures",
+        )
+        second_desired_course = Course.objects.create(
+            code="CSE104",
+            title="Algorithms",
+        )
+
+        second_offered = CourseSection.objects.create(
+            section_id="CSE103-F2026-1",
+            course=second_current_course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=self.requester,
+            weekday=2,
+            start_time=time(9),
+            end_time=time(10, 30),
+        )
+        second_wanted = CourseSection.objects.create(
+            section_id="CSE104-F2026-1",
+            course=second_desired_course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=second_partner,
+            weekday=1,
+            start_time=time(11),
+            end_time=time(12, 30),
+        )
+
+        # Each proposed exchange is safe on its own. Approving both would
+        # assign two Tuesday 11:00 classes to the same requester.
+        first = self.make_accepted_exchange()
+        second = self.make_accepted_exchange(
+            offered=second_offered,
+            wanted=second_wanted,
+        )
+
+        results = self.race([
+            ("approve", first.pk, self.coordinator.pk),
+            ("approve", second.pk, self.coordinator.pk),
+        ])
+
+        self.assertCountEqual(
+            results,
+            [RequestStatus.APPROVED, "REFUSED"],
+        )
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+
+        self.assertCountEqual(
+            [first.status, second.status],
+            [RequestStatus.APPROVED, RequestStatus.PENDING_REVIEW],
+        )
+        self.assertEqual(Decision.objects.count(), 1)
+
+        pairs = [
+            (first, self.offered, self.wanted, self.partner),
+            (second, second_offered, second_wanted, second_partner),
+        ]
+
+        for exchange, offered, wanted, partner in pairs:
+            offered.refresh_from_db()
+            wanted.refresh_from_db()
+
+            if exchange.status == RequestStatus.APPROVED:
+                self.assertEqual(offered.assigned_faculty_id, partner.pk)
+                self.assertEqual(
+                    wanted.assigned_faculty_id,
+                    self.requester.pk,
+                )
+                self.assertEqual(offered.assignment_version, 2)
+                self.assertEqual(wanted.assignment_version, 2)
+            else:
+                self.assertEqual(
+                    offered.assigned_faculty_id,
+                    self.requester.pk,
+                )
+                self.assertEqual(wanted.assigned_faculty_id, partner.pk)
+                self.assertEqual(offered.assignment_version, 1)
+                self.assertEqual(wanted.assignment_version, 1)
+
+        self.assertEqual(
+            CourseSection.objects.filter(
+                assigned_faculty=self.requester,
+                semester="Fall 2026",
+                weekday=1,
+                start_time=time(11),
+            ).count(),
+            1,
+        )

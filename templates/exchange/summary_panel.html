@@ -1,60 +1,174 @@
 <section class="card">
-    <h2>AI-assisted review summary</h2>
+    <div class="section-heading">
+        <h2>AI-assisted review summary</h2>
 
-    {% if can_decide %}
-        <form method="post"
-              action="{% url 'exchange:request_summary' exchange.pk %}">
-            {% csrf_token %}
-            <button type="submit">Generate AI summary</button>
-        </form>
-    {% endif %}
+        {% if can_decide %}
+            <form
+                method="post"
+                action="{% url 'exchange:request_summary' exchange.pk %}"
+            >
+                {% csrf_token %}
+                <button type="submit" class="secondary compact">
+                    {% if summary_artifact %}
+                        Regenerate AI summary
+                    {% else %}
+                        Generate AI summary
+                    {% endif %}
+                </button>
+            </form>
+        {% endif %}
+    </div>
 
     {% if summary_stale %}
-        <p>
-            The previous summary is no longer current or usable.
-            Review the source records and regenerate while the request
-            is pending review.
-        </p>
+        <div class="notice warning" role="status">
+            The previous summary is outdated or unavailable.
+            Review the records below.
+            {% if can_decide %}
+                Generate a new summary to use the latest information.
+            {% endif %}
+        </div>
+
     {% elif summary_statements %}
-        <h3>AI-generated summary — verify against sources</h3>
+        <h3>AI-generated summary</h3>
 
         <ul>
             {% for statement in summary_statements %}
                 <li>
                     {{ statement.text }}
+
                     {% for source_id in statement.source_ids %}
-                        <a href="#{{ source_id }}">[{{ source_id }}]</a>
+                        <a
+                            class="summary-citation"
+                            href="#{{ source_id }}"
+                            aria-label="View source {{ source_id }}"
+                        >
+                            [{{ source_id }}]
+                        </a>
                     {% endfor %}
                 </li>
             {% endfor %}
         </ul>
 
-        <p>
-            Model: {{ summary_artifact.model_version }}.
-            Prompt: {{ summary_artifact.prompt_version }}.
-            Generated:
-            {{ summary_artifact.created_at|date:"M j, Y, g:i a T" }}.
+        <p class="muted">
+            Generated
+            {{ summary_artifact.created_at|date:"M j, Y · g:i a T" }}.
         </p>
 
-        {% if summary_artifact.is_stub %}
-            <p><strong>Simulated output from a test adapter.</strong></p>
-        {% endif %}
+        <details>
+            <summary>About this summary</summary>
+
+            <p>
+                <strong>Model:</strong>
+                {{ summary_artifact.model_version }}
+            </p>
+
+            <p>
+                <strong>Prompt version:</strong>
+                {{ summary_artifact.prompt_version }}
+            </p>
+
+            {% if summary_artifact.is_stub %}
+                <p class="notice warning">
+                    Simulated output from a test adapter.
+                </p>
+            {% endif %}
+        </details>
+
     {% else %}
-        <p>No current AI summary is available.</p>
+        <p class="muted">
+            No current AI summary is available.
+            {% if can_decide %}
+                Generate one for a short overview of the exchange
+                and its verified timetable checks.
+            {% endif %}
+        </p>
     {% endif %}
 
-    <p>
-        Format and source identifiers are checked automatically.
-        You must verify factual support. AI does not approve exchanges.
-        A summary is optional for making a human decision.
+    <p class="muted">
+        Verify AI statements against the records below.
+        Automatic validation checks the response format and source
+        identifiers, but does not prove factual accuracy.
+        Timetable protection is enforced by the application.
+        An AI summary is optional and cannot approve an exchange.
     </p>
+</section>
 
-    <h3>Retrieved source records</h3>
+<section class="card" id="review-source-records">
+    <h2>Supporting records</h2>
+
+    <p class="muted">
+        These records provide the information used by the AI summary.
+        Open a record to review its details.
+    </p>
 
     {% for source in summary_sources %}
         <details id="{{ source.source_id }}">
-            <summary>{{ source.source_id }}</summary>
-            <pre style="white-space: pre-wrap;">{{ source.content }}</pre>
+            <summary>{{ source.title }}</summary>
+
+            <dl class="extracted-details">
+                {% for field in source.fields %}
+                    <div>
+                        <dt>{{ field.label }}</dt>
+                        <dd>{{ field.value|default_if_none:"Not provided" }}</dd>
+                    </div>
+                {% endfor %}
+            </dl>
+
+            {% if source.notes %}
+                <div class="notice warning">
+                    <ul>
+                        {% for note in source.notes %}
+                            <li>{{ note }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
         </details>
+    {% empty %}
+        <p class="empty-state">
+            No supporting records are available.
+        </p>
     {% endfor %}
 </section>
+
+<script>
+    (() => {
+        const records = document.getElementById("review-source-records");
+
+        function openSource(hash) {
+            if (!hash || !records) {
+                return;
+            }
+
+            const source = document.getElementById(hash.slice(1));
+
+            if (
+                source &&
+                records.contains(source) &&
+                source.tagName === "DETAILS"
+            ) {
+                source.open = true;
+                source.scrollIntoView({ block: "start" });
+            }
+        }
+
+        document.querySelectorAll(".summary-citation").forEach((link) => {
+            link.addEventListener("click", (event) => {
+                event.preventDefault();
+
+                const hash = link.getAttribute("href");
+                openSource(hash);
+
+                if (window.location.hash !== hash) {
+                    window.location.hash = hash;
+                }
+            });
+        });
+
+        window.addEventListener("hashchange", () => {
+            openSource(window.location.hash);
+        });
+
+        openSource(window.location.hash);
+    })();
+</script>

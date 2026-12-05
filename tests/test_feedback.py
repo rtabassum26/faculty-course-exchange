@@ -142,8 +142,12 @@ class FeedbackWorkflowTests(TestCase):
     def test_unrelated_offered_course_is_not_blocked(self):
         self.send()
         extra = Course.objects.create(code="CSE103", title="Data")
-        section = CourseSection.objects.create(section_id="D", course=extra,
-            section_number="1", semester="Fall 2026", assigned_faculty=self.owner)
+        section = CourseSection.objects.create(
+            section_id="D", course=extra,
+            section_number="1", semester="Fall 2026",
+            assigned_faculty=self.owner,
+            weekday=3, start_time=time(9), end_time=time(10, 30),
+        )
         other = self.draft()
         result = confirm_request(requester=self.owner, request_id=other.pk,
             requester_section_id=section.pk, partner_section_id=self.alternative.pk,
@@ -162,8 +166,12 @@ class FeedbackWorkflowTests(TestCase):
         self.assertEqual(corrected.original_text, self.exchange.original_text)
 
     def test_ambiguous_section_requires_explicit_disambiguation(self):
-        second = CourseSection.objects.create(section_id="D", course=self.current,
-            section_number="2", semester="Fall 2026", assigned_faculty=self.owner)
+        second = CourseSection.objects.create(
+            section_id="D", course=self.current,
+            section_number="2", semester="Fall 2026",
+            assigned_faculty=self.owner,
+            weekday=3, start_time=time(9), end_time=time(10, 30),
+        )
         self.assertTrue(resolve_draft(requester=self.owner, exchange=self.exchange)["issues"])
         values = {"current_course": "CSE101", "desired_course": "CSE102", "reason": "Experience",
                   "requester_section_id": second.pk}

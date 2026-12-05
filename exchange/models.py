@@ -222,3 +222,4 @@ class ExchangeRequest(models.Model):
         return f"Exchange #{self.pk} — {self.get_status_display()}"
 
 from .tracking_models import AIArtifact, Decision, HistoryEvent, Notification  # noqa: E402,F401
+from .profile_models import UserProfile  # noqa: E402,F401

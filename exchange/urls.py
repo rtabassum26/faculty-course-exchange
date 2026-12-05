@@ -5,10 +5,12 @@ from django.urls import path
 from . import (
     ai_views,
     coordinator_views,
+    history_views,
     request_views,
     summary_views,
     views,
 )
+from . import profile_views
 
 
 app_name = "exchange"
@@ -66,4 +68,6 @@ urlpatterns = [
         coordinator_views.request_decide,
         name="request_decide",
     ),
+    path("profile/", profile_views.profile, name="profile"),
+    path("history/", history_views.history, name="history"),
 ]

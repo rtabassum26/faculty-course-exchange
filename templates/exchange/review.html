@@ -1,78 +1,244 @@
 {% extends "base.html" %}
 
-{% block title %}Review #{{ exchange.pk }} | Faculty Course Exchange{% endblock %}
+{% block title %}
+    Review #{{ exchange.pk }} | Faculty Course Exchange Portal
+{% endblock %}
 
 {% block content %}
-<h1>Review exchange #{{ exchange.pk }}</h1>
+<div class="notice info" role="status">
+    <strong>Request #{{ exchange.pk }}</strong>
+    <span class="status-pill">
+        {{ exchange.get_status_display }}
+    </span>
+</div>
+
+<div class="page-heading">
+    <h1>Review exchange</h1>
+</div>
 
 <section class="card">
-    <h2>Request records</h2>
+    <h2>Request details</h2>
 
-    <p><strong>Status:</strong> {{ exchange.get_status_display }}</p>
-    <p><strong>Requester:</strong> {{ exchange.requester.username }}</p>
-    <p>
-        <strong>Partner:</strong>
-        {{ exchange.partner.username|default:"Not selected" }}
-    </p>
+    <dl class="extracted-details">
+        <div>
+            <dt>Requester</dt>
+            <dd>
+                {{ exchange.requester.get_full_name|default:exchange.requester.username }}
+                <span class="cell-note">
+                    Faculty ID: {{ exchange.requester.username }}
+                </span>
+            </dd>
+        </div>
 
-    <h3>Original request</h3>
-    <p style="white-space: pre-wrap;">{{ exchange.original_text }}</p>
+        <div>
+            <dt>Partner</dt>
+            <dd>
+                {% if exchange.partner %}
+                    {{ exchange.partner.get_full_name|default:exchange.partner.username }}
+                    <span class="cell-note">
+                        Faculty ID: {{ exchange.partner.username }}
+                    </span>
+                {% else %}
+                    Not selected
+                {% endif %}
+            </dd>
+        </div>
 
-    {% if exchange.confirmed_at %}
-        <p>
-            <strong>Confirmed reason:</strong>
-            {{ exchange.confirmed_fields.reason }}
-        </p>
-        <p>
-            <strong>Partner response:</strong>
-            {{ exchange.get_partner_response_display }}
-        </p>
-        <p>
-            <strong>Response recorded:</strong>
-            {{ exchange.partner_responded_at|date:"M j, Y, g:i a T" }}
-        </p>
-    {% endif %}
+        <div>
+            <dt>Confirmed reason</dt>
+            <dd>
+                {{ exchange.confirmed_fields.reason|default:"Not provided" }}
+            </dd>
+        </div>
+
+        <div>
+            <dt>Partner response</dt>
+            <dd>
+                {{ exchange.get_partner_response_display }}
+            </dd>
+        </div>
+
+        <div>
+            <dt>Response recorded</dt>
+            <dd>
+                {{ exchange.partner_responded_at|date:"M j, Y, g:i a T" }}
+            </dd>
+        </div>
+    </dl>
+
+    <details>
+        <summary>View original request</summary>
+        <p style="white-space: pre-wrap;">{{ exchange.original_text }}</p>
+    </details>
 </section>
 
 {% if exchange.confirmed_at %}
-<section class="card">
-    <h2>Current assignments and confirmed expectations</h2>
+    <section class="card">
+        <h2>Assignments involved</h2>
 
-    <div class="table-wrapper">
-        <table>
-            <thead>
-                <tr>
-                    <th>Section</th>
-                    <th>Expected owner</th>
-                    <th>Current owner</th>
-                    <th>Expected version</th>
-                    <th>Current version</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>{{ exchange.requester_section.section_id }}</td>
-                    <td>{{ exchange.requester.username }}</td>
-                    <td>{{ exchange.requester_section.assigned_faculty.username }}</td>
-                    <td>{{ exchange.expected_requester_version }}</td>
-                    <td>{{ exchange.requester_section.assignment_version }}</td>
-                </tr>
-                <tr>
-                    <td>{{ exchange.partner_section.section_id }}</td>
-                    <td>{{ exchange.partner.username }}</td>
-                    <td>{{ exchange.partner_section.assigned_faculty.username }}</td>
-                    <td>{{ exchange.expected_partner_version }}</td>
-                    <td>{{ exchange.partner_section.assignment_version }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Section</th>
+                        <th>Course</th>
+                        <th>Current faculty</th>
+                        <th>Day and time</th>
+                    </tr>
+                </thead>
 
-    <p>
-        After approval, changed owners and versions are expected.
-        Approval independently rechecks assignments before updating them.
-    </p>
-</section>
+                <tbody>
+                    <tr>
+                        <td>
+                            {{ exchange.requester_section.section_id }}
+                        </td>
+
+                        <td>
+                            {{ exchange.requester_section.course.code }}
+                            <span class="cell-note">
+                                {{ exchange.requester_section.course.title }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {{ exchange.requester_section.assigned_faculty.get_full_name|default:exchange.requester_section.assigned_faculty.username }}
+                            <span class="cell-note">
+                                {{ exchange.requester_section.assigned_faculty.username }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {{ exchange.requester_section.get_weekday_display|default:"Not scheduled" }}
+
+                            {% if exchange.requester_section.start_time %}
+                                <span class="cell-note">
+                                    {{ exchange.requester_section.start_time|time:"g:i A" }}
+                                    –
+                                    {{ exchange.requester_section.end_time|time:"g:i A" }}
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td>
+                            {{ exchange.partner_section.section_id }}
+                        </td>
+
+                        <td>
+                            {{ exchange.partner_section.course.code }}
+                            <span class="cell-note">
+                                {{ exchange.partner_section.course.title }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {{ exchange.partner_section.assigned_faculty.get_full_name|default:exchange.partner_section.assigned_faculty.username }}
+                            <span class="cell-note">
+                                {{ exchange.partner_section.assigned_faculty.username }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {{ exchange.partner_section.get_weekday_display|default:"Not scheduled" }}
+
+                            {% if exchange.partner_section.start_time %}
+                                <span class="cell-note">
+                                    {{ exchange.partner_section.start_time|time:"g:i A" }}
+                                    –
+                                    {{ exchange.partner_section.end_time|time:"g:i A" }}
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <details>
+            <summary>Assignment verification details</summary>
+
+            <p>
+                <strong>Confirmed requester:</strong>
+                {{ exchange.requester.get_full_name|default:exchange.requester.username }}.
+                Expected assignment version:
+                {{ exchange.expected_requester_version }}.
+                Current version:
+                {{ exchange.requester_section.assignment_version }}.
+            </p>
+
+            <p>
+                <strong>Confirmed partner:</strong>
+                {{ exchange.partner.get_full_name|default:exchange.partner.username }}.
+                Expected assignment version:
+                {{ exchange.expected_partner_version }}.
+                Current version:
+                {{ exchange.partner_section.assignment_version }}.
+            </p>
+
+            <p class="muted">
+                Approval rechecks current owners and versions.
+                After a successful exchange, changed owners and
+                incremented versions are expected.
+            </p>
+        </details>
+    </section>
+{% endif %}
+
+{% if timetable %}
+    <section class="card">
+        <h2>Proposed timetable check</h2>
+
+        {% if timetable.blocking_issues %}
+            <div
+                id="approval-blockers"
+                class="notice warning"
+                role="status"
+            >
+                <strong>Approval is currently blocked:</strong>
+
+                <ul>
+                    {% for issue in timetable.blocking_issues %}
+                        <li>{{ issue }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <p class="muted">
+                You can reject the request with an explanation.
+                Approval cannot override these checks.
+            </p>
+        {% else %}
+            <p class="notice success">
+                No new timetable overlaps were detected for either
+                faculty member.
+            </p>
+
+            <p class="muted">
+                The system checks current assignments again when
+                approval is submitted.
+            </p>
+        {% endif %}
+
+        {% if timetable.existing_conflicts %}
+            <details>
+                <summary>
+                    Existing conflicts unchanged by this exchange
+                </summary>
+
+                <ul>
+                    {% for conflict in timetable.existing_conflicts %}
+                        <li>{{ conflict.message }}</li>
+                    {% endfor %}
+                </ul>
+
+                <p class="muted">
+                    These overlaps already exist and are not introduced
+                    by the proposed exchange.
+                </p>
+            </details>
+        {% endif %}
+    </section>
 {% endif %}
 
 {% include "exchange/summary_panel.html" %}
@@ -81,55 +247,99 @@
     <h2>Coordinator decision</h2>
 
     {% if can_decide %}
-        <form method="post"
-              action="{% url 'exchange:request_decide' exchange.pk %}">
+        <form
+            method="post"
+            action="{% url 'exchange:request_decide' exchange.pk %}"
+        >
             {% csrf_token %}
-            {{ form.as_p }}
+
+            {{ form.non_field_errors }}
+            {{ form.action.errors }}
 
             <p>
-                Approval swaps both assignments only if the confirmed
-                owners and versions still match.
+                {{ form.reason.label_tag }}
+                {{ form.reason }}
+
+                {% if form.reason.help_text %}
+                    <span class="helptext">
+                        {{ form.reason.help_text }}
+                    </span>
+                {% endif %}
+
+                {{ form.reason.errors }}
             </p>
 
-            <button type="submit">Record decision</button>
+            {% if can_approve %}
+                <button
+                    type="submit"
+                    name="action"
+                    value="APPROVE"
+                >
+                    Approve exchange
+                </button>
+            {% else %}
+                <button
+                    type="button"
+                    aria-describedby="approval-blockers"
+                    disabled
+                >
+                    Approval unavailable
+                </button>
+            {% endif %}
+
+            <button
+                type="submit"
+                name="action"
+                value="REJECT"
+                class="secondary"
+            >
+                Reject exchange
+            </button>
         </form>
+
     {% else %}
-        {% if form.non_field_errors %}
-            {{ form.non_field_errors }}
-        {% endif %}
+        {{ form.non_field_errors }}
 
         {% if decision %}
-            <p><strong>Decision:</strong> {{ decision.get_action_display }}</p>
-            <p><strong>Coordinator:</strong> {{ decision.coordinator.username }}</p>
+            <p>
+                <strong>Decision:</strong>
+                {{ decision.get_action_display }}
+            </p>
+
+            <p>
+                <strong>Coordinator:</strong>
+                {{ decision.coordinator.get_full_name|default:decision.coordinator.username }}
+            </p>
+
             {% if decision.reason %}
-                <p><strong>Reason:</strong> {{ decision.reason }}</p>
+                <p>
+                    <strong>Reason:</strong>
+                    {{ decision.reason }}
+                </p>
             {% endif %}
+
+            <p class="muted">
+                {{ decision.created_at|date:"M j, Y, g:i a T" }}
+            </p>
         {% else %}
-            <p>This request is not awaiting a coordinator decision.</p>
+            <p>This request is no longer awaiting a decision.</p>
         {% endif %}
 
         {% if exchange.status == "CONFLICTED" %}
-            <p>
-                Approval was blocked because current assignments changed.
-                A new request is required.
+            <p class="notice warning">
+                Approval was blocked because assignments changed.
+                A new request using current assignments is required.
             </p>
         {% endif %}
     {% endif %}
 </section>
 
-<section class="card">
-    <h2>History</h2>
-
-    <ul>
-        {% for event in history %}
-            <li>
-                {{ event.created_at|date:"M j, Y, g:i a T" }}
-                — {{ event.action }}
-                — {{ event.actor.username|default:"System" }}
-            </li>
-        {% endfor %}
-    </ul>
-</section>
-
-<p><a href="{% url 'exchange:dashboard' %}">Back to dashboard</a></p>
+<p>
+    <a
+        class="button secondary"
+        href="{% url 'exchange:exchange_list' %}"
+    >
+        Back to review requests
+    </a>
+</p>
 {% endblock %}

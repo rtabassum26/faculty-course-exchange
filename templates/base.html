@@ -4,31 +4,168 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Faculty Course Exchange{% endblock %}</title>
+
+    <title>
+        {% block title %}Faculty Course Exchange Portal{% endblock %}
+    </title>
+
     <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+    <link rel="stylesheet" href="{% static 'css/header.css' %}">
 </head>
+
 <body>
-<header class="site-header">
-    <a class="brand" href="{% url 'exchange:dashboard' %}"><span class="brand-mark">CE</span><span>Faculty Course Exchange<small>Teaching assignments, connected.</small></span></a>
-    {% if user.is_authenticated %}
-    <div class="account"><span>{{ user.get_full_name|default:user.username }}</span>
-        <a href="{% url 'password_change' %}">Change password</a>
-        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="secondary compact">Log out</button></form>
-    </div>
-    {% endif %}
-</header>
-{% if user.is_authenticated %}
-<nav class="main-nav" aria-label="Main navigation">
-    <a href="{% url 'exchange:dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
-    {% if nav_faculty %}<a href="{% url 'exchange:request_create' %}" {% if request.resolver_match.url_name == 'request_create' %}aria-current="page"{% endif %}>New exchange request</a>{% endif %}
-    <a href="{% url 'exchange:exchange_list' %}" {% if request.resolver_match.url_name == 'exchange_list' %}aria-current="page"{% endif %}>{% if nav_coordinator %}Review requests{% else %}Exchange requests{% endif %}</a>
-    <a href="{% url 'exchange:notifications' %}" {% if request.resolver_match.url_name == 'notifications' %}aria-current="page"{% endif %}>Notifications {% if unread_notifications %}<span class="badge" aria-label="{{ unread_notifications }} unread notifications">{{ unread_notifications }}</span>{% endif %}</a>
-</nav>
+    <header class="site-header">
+        <a class="brand" href="{% url 'exchange:dashboard' %}">
+            Faculty Course Exchange Portal
+        </a>
+
+        {% if user.is_authenticated %}
+            <nav
+                class="main-nav header-navigation"
+                aria-label="Main navigation"
+            >
+                <a
+                    class="nav-link"
+                    href="{% url 'exchange:dashboard' %}"
+                    {% if request.resolver_match.url_name == 'dashboard' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    Dashboard
+                </a>
+
+                {% if nav_faculty %}
+                    <a
+                        class="nav-link"
+                        href="{% url 'exchange:request_create' %}"
+                        {% if request.resolver_match.url_name == 'request_create' %}
+                            aria-current="page"
+                        {% endif %}
+                    >
+                        New exchange request
+                    </a>
+                {% endif %}
+
+                <a
+                    class="nav-link"
+                    href="{% url 'exchange:exchange_list' %}"
+                    {% if request.resolver_match.url_name == 'exchange_list' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    {% if nav_coordinator %}
+                        Review requests
+                    {% else %}
+                        Exchange requests
+                    {% endif %}
+                </a>
+
+                <a
+                    class="nav-link"
+                    href="{% url 'exchange:notifications' %}"
+                    {% if request.resolver_match.url_name == 'notifications' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    Notifications
+
+                    {% if unread_notifications %}
+                        <span
+                            class="badge"
+                            aria-label="{{ unread_notifications }} unread notifications"
+                        >
+                            {{ unread_notifications }}
+                        </span>
+                    {% endif %}
+                </a>
+                {% if nav_coordinator %}
+                <a
+                    class="nav-link"
+                    href="{% url 'exchange:history' %}"
+                    {% if request.resolver_match.url_name == 'history' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    History
+                </a>
 {% endif %}
-<main class="container">
-    {% if messages %}<div aria-live="polite">{% for message in messages %}<p class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}</div>{% endif %}
-    {% block content %}{% endblock %}
-</main>
-<footer class="container footer">Academic prototype · Synthetic data · Coordinator approval required for assignment changes</footer>
+            </nav>
+
+            <details class="account-menu">
+                <summary class="account-menu-toggle">
+                    <span>
+                        {{ user.get_full_name|default:user.username }}
+                    </span>
+                    <span class="account-menu-arrow" aria-hidden="true">
+                        ▾
+                    </span>
+                </summary>
+
+                <div class="account-menu-panel">
+                    {% url 'exchange:profile' as profile_url %}
+
+                    {% if profile_url %}
+                        <a class="account-menu-item" href="{{ profile_url }}">
+                            Update profile
+                        </a>
+                    {% endif %}
+
+                    <a
+                        class="account-menu-item"
+                        href="{% url 'password_change' %}"
+                    >
+                        Change password
+                    </a>
+
+                    <form method="post" action="{% url 'logout' %}">
+                        {% csrf_token %}
+                        <button
+                            class="account-menu-item account-menu-logout"
+                            type="submit"
+                        >
+                            Log out
+                        </button>
+                    </form>
+                </div>
+            </details>
+        {% endif %}
+    </header>
+
+    <main class="container">
+        {% if messages %}
+            <div class="messages" aria-live="polite">
+                {% for message in messages %}
+                    <p class="notice {{ message.tags }}">
+                        {{ message }}
+                    </p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="container footer">
+        Faculty Course Exchange Portal · Academic prototype
+    </footer>
+
+    <script>
+        const accountMenu = document.querySelector(".account-menu");
+
+        if (accountMenu) {
+            document.addEventListener("click", (event) => {
+                if (!accountMenu.contains(event.target)) {
+                    accountMenu.open = false;
+                }
+            });
+
+            document.addEventListener("keydown", (event) => {
+                if (event.key === "Escape" && accountMenu.open) {
+                    accountMenu.open = false;
+                    accountMenu.querySelector("summary").focus();
+                }
+            });
+        }
+    </script>
 </body>
 </html>

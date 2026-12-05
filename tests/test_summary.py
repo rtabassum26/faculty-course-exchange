@@ -1,6 +1,7 @@
 """Offline tests for grounded summaries and coordinator integration."""
 
 import json
+from datetime import time
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
@@ -76,7 +77,6 @@ class SummaryIntegrationTests(TestCase):
 
         faculty_group = Group.objects.create(name="Faculty")
         coordinator_group = Group.objects.create(name="Coordinator")
-
         coordinator_group.permissions.add(
             Permission.objects.get(
                 content_type__app_label="exchange",
@@ -108,6 +108,9 @@ class SummaryIntegrationTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.requester,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(10, 30),
         )
         cls.wanted = CourseSection.objects.create(
             section_id="CSE102-F2026-1",
@@ -115,6 +118,9 @@ class SummaryIntegrationTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.partner,
+            weekday=1,
+            start_time=time(11),
+            end_time=time(12, 30),
         )
 
     def setUp(self):
@@ -126,8 +132,7 @@ class SummaryIntegrationTests(TestCase):
         self.adapter.is_stub = True
         self.adapter.generate.return_value = self.make_summary()
 
-        # All default provider construction is mocked for this test class.
-        # No test in this file sends a real API request.
+        # These tests never send real API requests.
         provider_patch = patch(
             "exchange.ai.summary_services.GeminiAdapter",
             return_value=self.adapter,
@@ -168,9 +173,7 @@ class SummaryIntegrationTests(TestCase):
         return ReviewSummary.model_validate({
             "statements": [
                 {
-                    "text": (
-                        "Requester requested CSE102 in exchange for CSE101."
-                    ),
+                    "text": "Requester requested CSE102 for CSE101.",
                     "source_ids": [f"request:{self.exchange.pk}"],
                 },
                 {
@@ -185,6 +188,23 @@ class SummaryIntegrationTests(TestCase):
                 },
             ],
         })
+
+    def add_section(self, *, weekday, start_time, end_time):
+        course = Course.objects.create(
+            code="CSE103",
+            title="Data Structures",
+        )
+
+        return CourseSection.objects.create(
+            section_id="CSE103-F2026-1",
+            course=course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=self.requester,
+            weekday=weekday,
+            start_time=start_time,
+            end_time=end_time,
+        )
 
     def generate(self):
         return generate_review_summary(
@@ -222,6 +242,7 @@ class SummaryIntegrationTests(TestCase):
                 f"consent:{self.exchange.pk}",
                 f"section:{self.offered.pk}",
                 f"section:{self.wanted.pk}",
+                f"timetable:{self.exchange.pk}",
             },
         )
         self.assertNotIn(
@@ -238,7 +259,7 @@ class SummaryIntegrationTests(TestCase):
 
         self.assertEqual(artifact.status, AIArtifact.Status.SUCCESS)
         self.assertTrue(artifact.is_stub)
-        self.assertEqual(artifact.prompt_version, "summary-v1")
+        self.assertEqual(artifact.prompt_version, "summary-v2")
         self.assertEqual(
             self.exchange.status,
             RequestStatus.PENDING_REVIEW,
@@ -295,10 +316,14 @@ class SummaryIntegrationTests(TestCase):
         self.adapter.generate.assert_not_called()
 
     def test_partner_acceptance_is_required_for_generation(self):
-        cancel_request(requester=self.requester, request_id=self.exchange.pk)
+        cancel_request(
+            requester=self.requester,
+            request_id=self.exchange.pk,
+        )
         awaiting = self.make_exchange(accept=False)
 
-        with self.assertRaises(ValidationError):
+        # Awaiting requests are outside coordinator review access.
+        with self.assertRaises(PermissionDenied):
             generate_review_summary(
                 coordinator=self.coordinator,
                 request_id=awaiting.pk,
@@ -421,4 +446,84 @@ class SummaryIntegrationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.exchange.original_text)
         self.assertContains(response, "Service unavailable.")
-        self.assertContains(response, "Record decision")
+        self.assertTrue(response.context["can_decide"])
+        self.assertTrue(response.context["can_approve"])
+        self.assertFalse(Decision.objects.exists())
+
+    def test_ai_receives_verified_timetable_results(self):
+        self.add_section(
+            weekday=1,
+            start_time=time(12),
+            end_time=time(13),
+        )
+
+        artifact = self.generate()
+
+        payload = self.adapter.generate.call_args.kwargs["payload"]
+        report = payload["sources"][f"timetable:{self.exchange.pk}"]
+
+        self.assertEqual(artifact.status, AIArtifact.Status.SUCCESS)
+        self.assertTrue(report["blocking_issues"])
+        self.assertTrue(report["new_conflicts"])
+        self.assertEqual(len(report["current_sections"]), 3)
+
+    def test_other_teaching_section_change_invalidates_summary(self):
+        additional = self.add_section(
+            weekday=2,
+            start_time=time(9),
+            end_time=time(10, 30),
+        )
+        self.generate()
+
+        self.assertFalse(self.context()["summary_stale"])
+
+        CourseSection.objects.filter(pk=additional.pk).update(
+            weekday=3,
+        )
+
+        context = self.context()
+
+        self.assertTrue(context["summary_stale"])
+        self.assertEqual(context["summary_statements"], [])
+
+    def test_ai_claim_of_safety_cannot_override_timetable_protection(self):
+        self.add_section(
+            weekday=1,
+            start_time=time(12),
+            end_time=time(13),
+        )
+
+        # A valid citation does not guarantee a factually correct statement.
+        self.adapter.generate.return_value = ReviewSummary.model_validate({
+            "statements": [{
+                "text": "The proposed exchange has no timetable conflicts.",
+                "source_ids": [f"timetable:{self.exchange.pk}"],
+            }],
+        })
+
+        self.generate()
+
+        with self.assertRaises(ValidationError):
+            decide_request(
+                coordinator=self.coordinator,
+                request_id=self.exchange.pk,
+                action=Decision.Action.APPROVE,
+            )
+
+        self.exchange.refresh_from_db()
+        self.offered.refresh_from_db()
+        self.wanted.refresh_from_db()
+
+        self.assertEqual(
+            self.exchange.status,
+            RequestStatus.PENDING_REVIEW,
+        )
+        self.assertFalse(Decision.objects.exists())
+        self.assertEqual(
+            self.offered.assigned_faculty_id,
+            self.requester.pk,
+        )
+        self.assertEqual(
+            self.wanted.assigned_faculty_id,
+            self.partner.pk,
+        )

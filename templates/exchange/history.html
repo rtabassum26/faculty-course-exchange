@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block title %}
+    History | Faculty Course Exchange Portal
+{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <div>
+        <h1>History</h1>
+        <p class="muted">
+            Activity for exchanges that reached coordinator review.
+        </p>
+    </div>
+</div>
+
+<section class="card">
+    <h2>Find activity</h2>
+
+    <form method="get">
+        <p>
+            <label for="history-search">Faculty or request number</label>
+            <input
+                id="history-search"
+                type="search"
+                name="q"
+                value="{{ query }}"
+                placeholder="Faculty name, faculty01, or #22"
+                maxlength="150"
+            >
+        </p>
+
+        <p>
+            <label for="history-action">Activity</label>
+            <select id="history-action" name="action">
+                <option value="">All activity</option>
+                {% for value, label in action_choices %}
+                    <option
+                        value="{{ value }}"
+                        {% if selected_action == value %}selected{% endif %}
+                    >
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </p>
+
+        <button type="submit">Apply filters</button>
+        <a
+            class="button secondary"
+            href="{% url 'exchange:history' %}"
+        >
+            Clear filters
+        </a>
+    </form>
+</section>
+
+<section class="card">
+    <div class="section-heading">
+        <h2>Exchange activity</h2>
+        <p class="muted">
+            {{ page_obj.paginator.count }}
+            event{{ page_obj.paginator.count|pluralize }}
+            · Newest first
+        </p>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Person</th>
+                    <th scope="col">Activity</th>
+                    <th scope="col">Exchange</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for event in history_rows %}
+                    <tr>
+                        <td>
+                            {{ event.created_at|date:"M j, Y" }}
+                            <span class="cell-note">
+                                {{ event.created_at|date:"g:i a T" }}
+                            </span>
+                        </td>
+
+                        <td>
+                            <strong>{{ event.actor_name }}</strong>
+                            {% if event.actor_id %}
+                                <span class="cell-note">
+                                    {{ event.actor_id }}
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <strong>{{ event.action_label }}</strong>
+
+                            {% if event.state_changed %}
+                                <span class="cell-note">
+                                    {% if event.previous_state %}
+                                        {{ event.previous_state }} →
+                                    {% endif %}
+                                    {{ event.new_state }}
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <a
+                                class="button secondary compact"
+                                href="{% url 'exchange:request_review' event.request_id %}"
+                                aria-label="Review exchange {{ event.request_id }}"
+                            >
+                                #{{ event.request_id }}
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4" class="empty-state">
+                            {% if query or selected_action %}
+                                No activity matches your filters.
+                            {% else %}
+                                No exchanges have reached coordinator review yet.
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <nav class="inline-action" aria-label="History pages">
+            {% if page_obj.has_previous %}
+                <a
+                    class="button secondary compact"
+                    href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"
+                >
+                    Previous
+                </a>
+            {% endif %}
+
+            <span>
+                Page {{ page_obj.number }}
+                of {{ page_obj.paginator.num_pages }}
+            </span>
+
+            {% if page_obj.has_next %}
+                <a
+                    class="button secondary compact"
+                    href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}"
+                >
+                    Next
+                </a>
+            {% endif %}
+        </nav>
+    {% endif %}
+</section>
+
+<p>
+    <a
+        class="button secondary"
+        href="{% url 'exchange:dashboard' %}"
+    >
+        Back to dashboard
+    </a>
+</p>
+{% endblock %}

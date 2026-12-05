@@ -1,22 +1,332 @@
 {% extends "base.html" %}
-{% block title %}Review extracted request | Faculty Course Exchange{% endblock %}
+
+{% block title %}
+    Review extracted request | Faculty Course Exchange Portal
+{% endblock %}
+
 {% block content %}
-<div class="page-heading"><div><p class="eyebrow">REQUEST #{{ exchange.pk }} · SUBMITTED</p><h1>Review details and send</h1><p class="muted">Course records and matching faculty are resolved automatically from your request.</p></div></div>
-<section class="card"><h2>{% if exchange.draft_fields %}Your reviewed details{% else %}AI-extracted details{% endif %}</h2>
-    <dl class="extracted-details"><div><dt>Current course</dt><dd>{{ values.current_course|default:"Needs clarification" }}</dd></div><div><dt>Desired course</dt><dd>{{ values.desired_course|default:"Needs clarification" }}</dd></div><div><dt>Reason</dt><dd>{{ values.reason|default:"Please add a reason" }}</dd></div></dl>
-    {% if offered_section %}<p class="muted">Your resolved section: {{ offered_section }}.</p>{% endif %}
-    {% if issues %}<div class="notice warning"><ul>{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul></div>{% endif %}
-    <details {% if issues %}open{% endif %}><summary>{% if issues %}Clarify missing or ambiguous information{% else %}Correct extracted details{% endif %}</summary><form method="post" action="{% url 'exchange:request_correct' exchange.pk %}">{% csrf_token %}{{ correction_form.as_p }}<button type="submit" class="secondary">Save corrections</button></form></details>
-    {% if issues %}<form class="inline-action" method="post" action="{% url 'exchange:request_extract' exchange.pk %}">{% csrf_token %}<button type="submit" class="secondary">Retry AI extraction</button></form>{% endif %}
+<div class="notice info" role="status">
+    <strong>Request #{{ exchange.pk }}</strong>
+    <span class="status-pill">
+        {{ exchange.get_status_display }}
+    </span>
+</div>
+
+<div class="page-heading">
+    <div>
+        <h1>Review details and send</h1>
+        <p class="muted">
+            Review your request and choose a faculty member from the matches below.
+        </p>
+    </div>
+</div>
+
+<section class="card">
+    <h2>
+        {% if exchange.draft_fields %}
+            Your reviewed details
+        {% else %}
+            AI-extracted details
+        {% endif %}
+    </h2>
+
+    <dl class="extracted-details">
+        <div>
+            <dt>Current course</dt>
+            <dd>{{ values.current_course|default:"Needs clarification" }}</dd>
+        </div>
+
+        <div>
+            <dt>Desired course</dt>
+            <dd>{{ values.desired_course|default:"Needs clarification" }}</dd>
+        </div>
+
+        <div>
+            <dt>Reason</dt>
+            <dd>{{ values.reason|default:"Please add a reason" }}</dd>
+        </div>
+
+        <div>
+            <dt>Your resolved section</dt>
+            <dd>
+                {% if offered_section %}
+                    {{ offered_section }}
+                {% else %}
+                    Not yet resolved
+                {% endif %}
+            </dd>
+        </div>
+    </dl>
+
+    {% if issues %}
+        <div class="notice warning">
+            <ul>
+                {% for issue in issues %}
+                    <li>{{ issue }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <div class="inline-action">
+        <button
+            id="correction-toggle"
+            type="button"
+            class="secondary"
+            aria-controls="correction-fields"
+            aria-expanded="{% if issues %}true{% else %}false{% endif %}"
+        >
+            {% if issues %}
+                Hide corrections
+            {% else %}
+                Correct extracted details
+            {% endif %}
+        </button>
+    </div>
+
+    <div
+        id="correction-fields"
+        class="inline-action"
+        {% if not issues %}hidden{% endif %}
+    >
+        <form
+            method="post"
+            action="{% url 'exchange:request_correct' exchange.pk %}"
+        >
+            {% csrf_token %}
+            {{ correction_form.as_p }}
+
+            <button type="submit">
+                Save corrections
+            </button>
+        </form>
+    </div>
+
+    {% if issues %}
+        <form
+            class="inline-action"
+            method="post"
+            action="{% url 'exchange:request_extract' exchange.pk %}"
+        >
+            {% csrf_token %}
+            <button type="submit" class="secondary">
+                Retry AI extraction
+            </button>
+        </form>
+    {% endif %}
 </section>
-<section class="card"><h2>Faculty teaching {{ desired_course.code|default:values.desired_course|default:"the desired course" }}</h2>
-    {% if active_request %}<p class="notice warning">You already have an active request for this course. <a href="{% url 'exchange:request_detail' active_request.pk %}">View request #{{ active_request.pk }}</a>. Wait for its outcome or cancel it before sending another.</p>
-    {% elif issues %}<p class="muted">Matching faculty will appear once the information above is complete.</p>
-    {% else %}<p class="muted">Send to one faculty member. Sending confirms the details above and prevents another active request for this offered course in the same semester.</p>
-    <div class="table-wrapper"><table><thead><tr><th>Faculty</th><th>Course</th><th>Day and time</th><th>Action</th></tr></thead><tbody>
-    {% for section in candidates %}<tr><td><strong>{{ section.assigned_faculty.get_full_name|default:section.assigned_faculty.username }}</strong><span class="cell-note">{{ section.assigned_faculty.username }}</span></td><td>{{ section.course.code }}<span class="cell-note">{{ section.section_id }}</span></td><td>{{ section.get_weekday_display|default:"Not scheduled" }}{% if section.start_time %}<span class="cell-note">{{ section.start_time|time:"g:i A" }} – {{ section.end_time|time:"g:i A" }}</span>{% endif %}</td><td><form method="post" action="{% url 'exchange:request_send' exchange.pk %}">{% csrf_token %}<input type="hidden" name="partner_section_id" value="{{ section.pk }}"><button type="submit" class="compact">Send request</button></form></td></tr>
-    {% empty %}<tr><td colspan="4" class="empty-state">No active faculty teach the desired course in your section's semester.</td></tr>{% endfor %}
-    </tbody></table></div>{% endif %}
+
+<section class="card">
+    <h2>
+        Faculty teaching
+        {% if desired_course %}
+            {{ desired_course.code }}
+        {% elif values.desired_course %}
+            {{ values.desired_course }}
+        {% else %}
+            the desired course
+        {% endif %}
+    </h2>
+
+    {% if active_request %}
+        <div class="notice warning">
+            <p>
+                You already have an active request for this course.
+                Wait for its outcome or cancel it before sending another.
+            </p>
+
+            <a
+                class="button secondary"
+                href="{% url 'exchange:request_detail' active_request.pk %}"
+            >
+                View request #{{ active_request.pk }}
+            </a>
+        </div>
+
+    {% elif issues %}
+        <p class="muted">
+            Matching faculty will appear once the information above is complete.
+        </p>
+
+    {% else %}
+        <p class="muted">
+            Send to one faculty member. Sending confirms the details above.
+            You can have only one active request for this offered course
+            in the same semester.
+        </p>
+
+        <p class="muted">
+            Proposed timetables are checked for both faculty members.
+            New overlaps or missing schedule information prevent sending.
+        </p>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Faculty</th>
+                        <th>Course</th>
+                        <th>Day and time</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for row in candidate_rows %}
+                        {% with section=row.section %}
+                            <tr>
+                                <td>
+                                    <strong>
+                                        {{ section.assigned_faculty.get_full_name|default:section.assigned_faculty.username }}
+                                    </strong>
+                                    <span class="cell-note">
+                                        {{ section.assigned_faculty.username }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {{ section.course.code }}
+                                    <span class="cell-note">
+                                        {{ section.section_id }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {{ section.get_weekday_display|default:"Not scheduled" }}
+
+                                    {% if section.start_time %}
+                                        <span class="cell-note">
+                                            {{ section.start_time|time:"g:i A" }}
+                                            –
+                                            {{ section.end_time|time:"g:i A" }}
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if row.can_send %}
+                                        <form
+                                            method="post"
+                                            action="{% url 'exchange:request_send' exchange.pk %}"
+                                        >
+                                            {% csrf_token %}
+                                            <input
+                                                type="hidden"
+                                                name="partner_section_id"
+                                                value="{{ section.pk }}"
+                                            >
+
+                                            <button
+                                                type="submit"
+                                                class="compact"
+                                            >
+                                                Send request
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <button
+                                            type="button"
+                                            class="secondary compact"
+                                            aria-describedby="schedule-{{ section.pk }}"
+                                            disabled
+                                        >
+                                            Cannot send
+                                        </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+
+                            {% if row.timetable.blocking_issues or row.timetable.existing_conflicts %}
+                                <tr>
+                                    <td colspan="4">
+                                        {% if row.timetable.blocking_issues %}
+                                            <div
+                                                id="schedule-{{ section.pk }}"
+                                                class="notice warning"
+                                            >
+                                                <strong>
+                                                    This exchange cannot be sent:
+                                                </strong>
+
+                                                <ul>
+                                                    {% for issue in row.timetable.blocking_issues %}
+                                                        <li>{{ issue }}</li>
+                                                    {% endfor %}
+                                                </ul>
+                                            </div>
+                                        {% endif %}
+
+                                        {% if row.timetable.existing_conflicts %}
+                                            <details>
+                                                <summary>
+                                                    Existing conflicts unchanged
+                                                    by this exchange
+                                                </summary>
+
+                                                <ul>
+                                                    {% for conflict in row.timetable.existing_conflicts %}
+                                                        <li>
+                                                            {{ conflict.message }}
+                                                        </li>
+                                                    {% endfor %}
+                                                </ul>
+
+                                                <p class="muted">
+                                                    These overlaps already exist.
+                                                    This proposed exchange does
+                                                    not introduce them.
+                                                </p>
+                                            </details>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endif %}
+                        {% endwith %}
+                    {% empty %}
+                        <tr>
+                            <td colspan="4" class="empty-state">
+                                No active faculty teach the desired course
+                                in your section's semester.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
 </section>
-<p><a href="{% url 'exchange:exchange_list' %}">Back to exchange requests</a></p>
+
+<p>
+    <a
+        class="button secondary"
+        href="{% url 'exchange:exchange_list' %}"
+    >
+        Back to exchange requests
+    </a>
+</p>
+
+<script>
+    const correctionToggle = document.getElementById("correction-toggle");
+    const correctionFields = document.getElementById("correction-fields");
+
+    correctionToggle.addEventListener("click", () => {
+        const shouldOpen = correctionFields.hidden;
+
+        correctionFields.hidden = !shouldOpen;
+        correctionToggle.setAttribute("aria-expanded", String(shouldOpen));
+        correctionToggle.textContent = shouldOpen
+            ? "Hide corrections"
+            : "Correct extracted details";
+
+        if (shouldOpen) {
+            const firstInput = correctionFields.querySelector(
+                'input:not([type="hidden"]), select, textarea'
+            );
+
+            if (firstInput) {
+                firstInput.focus();
+            }
+        }
+    });
+</script>
 {% endblock %}

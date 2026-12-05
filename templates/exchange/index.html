@@ -1,17 +1,69 @@
 {% extends "base.html" %}
-{% block title %}Dashboard | Faculty Course Exchange{% endblock %}
+
+{% block title %}Dashboard | Faculty Course Exchange Portal{% endblock %}
+
 {% block content %}
-<div class="page-heading"><div><p class="eyebrow">FACULTY WORKSPACE</p><h1>Your teaching week</h1><p class="muted">Welcome, {{ user.get_full_name|default:user.username }}. Your current assignments are listed below.</p></div><span class="role-tag">Faculty</span></div>
-<div class="stats-grid">
-    <div class="stat"><span>Assigned sections</span><strong>{{ sections|length }}</strong></div>
-    <div class="stat"><span>Active exchanges</span><strong>{{ active_count }}</strong></div>
-    <div class="stat"><span>Awaiting your response</span><strong>{{ incoming_count }}</strong></div>
+<div class="page-heading">
+    <div>
+        <h1>Your teaching week</h1>
+        <p class="muted">
+            Welcome, {{ user.get_full_name|default:user.username }}.
+            Your current assignments are listed below.
+        </p>
+    </div>
 </div>
+
 <section class="card">
-    <div class="section-heading"><h2>Your assigned courses</h2><span class="muted">Weekly schedule · local time</span></div>
-    <div class="table-wrapper"><table><thead><tr><th>Course</th><th>Section</th><th>Day</th><th>Time</th><th>Semester</th></tr></thead><tbody>
-    {% for section in sections %}<tr><td><strong>{{ section.course.code }}</strong><span class="cell-note">{{ section.course.title }}</span></td><td>{{ section.section_number }}</td><td>{{ section.get_weekday_display|default:"Not scheduled" }}</td><td>{% if section.start_time %}{{ section.start_time|time:"g:i A" }} – {{ section.end_time|time:"g:i A" }}{% else %}Not scheduled{% endif %}</td><td>{{ section.semester }}</td></tr>
-    {% empty %}<tr><td colspan="5" class="empty-state">No assigned sections yet.</td></tr>{% endfor %}
-    </tbody></table></div>
+    <div class="section-heading">
+        <h2>Your assigned courses</h2>
+        <span class="muted">Weekly schedule · local time</span>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Course</th>
+                    <th>Section</th>
+                    <th>Day</th>
+                    <th>Time</th>
+                    <th>Semester</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for section in sections %}
+                    <tr>
+                        <td>
+                            <strong>{{ section.course.code }}</strong>
+                            <span class="cell-note">
+                                {{ section.course.title }}
+                            </span>
+                        </td>
+                        <td>{{ section.section_number }}</td>
+                        <td>
+                            {{ section.get_weekday_display|default:"Not scheduled" }}
+                        </td>
+                        <td>
+                            {% if section.start_time %}
+                                {{ section.start_time|time:"g:i A" }}
+                                –
+                                {{ section.end_time|time:"g:i A" }}
+                            {% else %}
+                                Not scheduled
+                            {% endif %}
+                        </td>
+                        <td>{{ section.semester }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="empty-state">
+                            No assigned sections yet.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 </section>
 {% endblock %}

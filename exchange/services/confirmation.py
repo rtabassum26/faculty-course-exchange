@@ -1,7 +1,6 @@
-"""Confirm human-reviewed details and select one exact exchange."""
+"""Validate and send one faculty exchange request."""
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -11,6 +10,10 @@ from exchange.states import RequestStatus
 
 from .history import record_event
 from .notifications import notify_participants
+from .timetable import (
+    check_exchange_timetable,
+    lock_faculty_timetables,
+)
 
 
 @transaction.atomic
@@ -23,7 +26,7 @@ def confirm_request(
     desired_course_id,
     reason,
 ):
-    """Validate current assignments and send the exchange to one partner."""
+    """Send only after checking ownership, active requests, and timetables."""
 
     require_faculty(requester)
 
@@ -46,13 +49,35 @@ def confirm_request(
     if requester_section_id == partner_section_id:
         raise ValidationError("Select two different sections.")
 
-    # Serialize sends by the same requester, including separate draft requests.
-    get_user_model().objects.select_for_update(no_key=True).get(pk=requester.pk)
+    # Identify the proposed partner before acquiring faculty locks.
+    partner_id = (
+        CourseSection.objects.filter(pk=partner_section_id)
+        .values_list("assigned_faculty_id", flat=True)
+        .first()
+    )
 
-    # Lock both sections in a consistent order while capturing versions.
+    if partner_id is None:
+        raise ValidationError(
+            "The requested partner section no longer exists."
+        )
+
+    if partner_id == requester.pk:
+        raise ValidationError(
+            "Select a section assigned to another faculty member."
+        )
+
+    # Use the same lock order as coordinator approval.
+    # This also serializes separate sends by the same requester.
+    lock_faculty_timetables(requester.pk, partner_id)
+
     sections = list(
         CourseSection.objects.select_for_update()
-        .filter(pk__in=[requester_section_id, partner_section_id])
+        .filter(
+            pk__in=[
+                requester_section_id,
+                partner_section_id,
+            ]
+        )
         .order_by("pk")
     )
 
@@ -69,21 +94,32 @@ def confirm_request(
             "The offered section is not currently assigned to you."
         )
 
-    active = ExchangeRequest.objects.filter(
-        requester=requester,
-        requester_section__course_id=offered.course_id,
-        requester_section__semester=offered.semester,
-        status__in=[RequestStatus.AWAITING_PARTNER, RequestStatus.PENDING_REVIEW],
-    ).exclude(pk=exchange.pk).first()
+    # An assignment might have changed between the initial lookup
+    # and acquisition of the faculty locks.
+    if wanted.assigned_faculty_id != partner_id:
+        raise ValidationError(
+            "The partner assignment changed. "
+            "Refresh the matching faculty list and try again."
+        )
+
+    active = (
+        ExchangeRequest.objects.filter(
+            requester=requester,
+            requester_section__course_id=offered.course_id,
+            requester_section__semester=offered.semester,
+            status__in=[
+                RequestStatus.AWAITING_PARTNER,
+                RequestStatus.PENDING_REVIEW,
+            ],
+        )
+        .exclude(pk=exchange.pk)
+        .first()
+    )
+
     if active:
         raise ValidationError(
             f"Request #{active.pk} is already active for this course. "
             "Wait for its outcome or cancel it before sending another request."
-        )
-
-    if wanted.assigned_faculty_id == requester.pk:
-        raise ValidationError(
-            "Select a section assigned to another faculty member."
         )
 
     if offered.semester != wanted.semester:
@@ -96,6 +132,11 @@ def confirm_request(
             "The selected section does not match the desired course."
         )
 
+    if offered.course_id == wanted.course_id:
+        raise ValidationError(
+            "The desired course must differ from your current course."
+        )
+
     partner = wanted.assigned_faculty
 
     if (
@@ -105,6 +146,20 @@ def confirm_request(
         raise ValidationError(
             "The selected partner is not an active faculty member."
         )
+
+    timetable = check_exchange_timetable(
+        requester=requester,
+        partner=partner,
+        offered_section=offered,
+        wanted_section=wanted,
+    )
+
+    if timetable["blocking_issues"]:
+        raise ValidationError([
+            "This request cannot be sent because the proposed "
+            "timetables have unresolved issues.",
+            *timetable["blocking_issues"],
+        ])
 
     exchange.desired_course_id = desired_course_id
     exchange.requester_section = offered
@@ -123,18 +178,20 @@ def confirm_request(
     exchange.confirmed_at = timezone.now()
     exchange.status = RequestStatus.AWAITING_PARTNER
 
-    exchange.save(update_fields=[
-        "desired_course",
-        "requester_section",
-        "partner",
-        "partner_section",
-        "expected_requester_version",
-        "expected_partner_version",
-        "confirmed_fields",
-        "confirmed_at",
-        "status",
-        "updated_at",
-    ])
+    exchange.save(
+        update_fields=[
+            "desired_course",
+            "requester_section",
+            "partner",
+            "partner_section",
+            "expected_requester_version",
+            "expected_partner_version",
+            "confirmed_fields",
+            "confirmed_at",
+            "status",
+            "updated_at",
+        ]
+    )
 
     record_event(
         request=exchange,
@@ -149,12 +206,18 @@ def confirm_request(
             "partner_id": partner.pk,
             "expected_requester_version": offered.assignment_version,
             "expected_partner_version": wanted.assignment_version,
+            "timetable_check": timetable,
         },
     )
 
     notify_participants(
-        exchange=exchange, kind="REQUEST_RECEIVED",
-        message=f"{requester.get_full_name() or requester.username} sent you exchange #{exchange.pk}.",
+        exchange=exchange,
+        kind="REQUEST_RECEIVED",
+        message=(
+            f"{requester.get_full_name() or requester.username} "
+            f"sent you exchange #{exchange.pk}."
+        ),
         recipients={partner.pk},
     )
+
     return exchange

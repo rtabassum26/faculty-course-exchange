@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Your profile | Faculty Course Exchange Portal
+{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <div>
+        <h1>Your profile</h1>
+        <p class="muted">
+            Manage your personal and professional information.
+        </p>
+    </div>
+</div>
+
+<section class="card">
+    <h2>{{ user.get_full_name|default:user.username }}</h2>
+
+    <dl class="extracted-details">
+        <div>
+            <dt>Username</dt>
+            <dd>{{ user.username }}</dd>
+        </div>
+
+        <div>
+            <dt>Account created</dt>
+            <dd>{{ user.date_joined|date:"F j, Y" }}</dd>
+        </div>
+
+        <div>
+            <dt>Department</dt>
+            <dd>{{ user_profile.department|default:"Not provided" }}</dd>
+        </div>
+
+        <div>
+            <dt>Position</dt>
+            <dd>{{ user_profile.position|default:"Not provided" }}</dd>
+        </div>
+
+        <div>
+            <dt>Institutional joining date</dt>
+            <dd>
+                {% if user_profile.joining_date %}
+                    {{ user_profile.joining_date|date:"F j, Y" }}
+                {% else %}
+                    Not provided
+                {% endif %}
+            </dd>
+        </div>
+
+        <div>
+            <dt>About you</dt>
+            <dd>
+                {{ user_profile.bio|default:"Not provided"|linebreaksbr }}
+            </dd>
+        </div>
+
+        <div>
+            <dt>Research interests</dt>
+            <dd>
+                {{ user_profile.research_interests|default:"Not provided"|linebreaksbr }}
+            </dd>
+        </div>
+    </dl>
+</section>
+
+<section class="card form-card">
+    <h2>Update profile</h2>
+
+    <form method="post" action="{% url 'exchange:profile' %}">
+        {% csrf_token %}
+        {{ form.as_p }}
+
+        <button type="submit">Save profile</button>
+    </form>
+</section>
+
+<p>
+    <a class="button secondary" href="{% url 'exchange:dashboard' %}">
+        Back to dashboard
+    </a>
+</p>
+{% endblock %}

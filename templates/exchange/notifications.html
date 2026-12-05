@@ -1,6 +1,39 @@
 {% extends "base.html" %}
-{% block title %}Notifications | Faculty Course Exchange{% endblock %}
+
+{% block title %}Notifications | Faculty Course Exchange Portal{% endblock %}
+
 {% block content %}
-<div class="page-heading"><div><p class="eyebrow">YOUR UPDATES</p><h1>Notifications</h1><p class="muted">Decisions and partner responses, in one place.</p></div><form method="post" action="{% url 'exchange:notifications_read_all' %}">{% csrf_token %}<button class="secondary" type="submit">Mark all as read</button></form></div>
-{% for notice in notifications %}<article class="card notification {% if not notice.read_at %}unread{% endif %}"><div><p class="eyebrow">{% if not notice.read_at %}UNREAD · {% endif %}{{ notice.created_at|date:"M j, Y · g:i A" }}</p><h2>{{ notice.title }}</h2><p>{{ notice.message }}</p></div><form method="post" action="{% url 'exchange:notification_read' notice.pk %}">{% csrf_token %}<button type="submit" class="secondary compact">View exchange</button></form></article>{% empty %}<section class="card empty-state">You're all caught up. New decisions and partner activity will appear here.</section>{% endfor %}
+<div class="page-heading">
+    <h1>Notifications</h1>
+</div>
+
+{% for notice in notifications %}
+    <article class="card notification {% if not notice.read_at %}unread{% endif %}">
+        <div>
+            <p class="eyebrow">
+                {% if not notice.read_at %}
+                    UNREAD ·
+                {% endif %}
+                {{ notice.created_at|date:"M j, Y · g:i A" }}
+            </p>
+
+            <h2>{{ notice.title }}</h2>
+            <p>{{ notice.message }}</p>
+        </div>
+
+        <form
+            method="post"
+            action="{% url 'exchange:notification_read' notice.pk %}"
+        >
+            {% csrf_token %}
+            <button type="submit" class="secondary compact">
+                View exchange
+            </button>
+        </form>
+    </article>
+{% empty %}
+    <section class="card empty-state">
+        You're all caught up.
+    </section>
+{% endfor %}
 {% endblock %}

@@ -1,103 +1,237 @@
 {% extends "base.html" %}
 
-{% block title %}Request #{{ exchange.pk }} | Faculty Course Exchange{% endblock %}
+{% block title %}
+    Request #{{ exchange.pk }} | Faculty Course Exchange Portal
+{% endblock %}
 
 {% block content %}
-<h1>Exchange request #{{ exchange.pk }}</h1>
+<div class="notice info" role="status">
+    <strong>Request #{{ exchange.pk }}</strong>
+    <span class="status-pill">
+        {{ exchange.get_status_display }}
+    </span>
+</div>
+
+<div class="page-heading">
+    <h1>Exchange request details</h1>
+</div>
 
 <section class="card">
-    <p><strong>Status:</strong> {{ exchange.get_status_display }}</p>
-    <p><strong>Requester:</strong> {{ exchange.requester.username }}</p>
-    <p>
-        <strong>Partner:</strong>
-        {{ exchange.partner.username|default:"Not selected" }}
-    </p>
+    <dl class="extracted-details">
+        <div>
+            <dt>Requester</dt>
+            <dd>
+                {{ exchange.requester.get_full_name|default:exchange.requester.username }}
+                <span class="cell-note">
+                    Faculty ID: {{ exchange.requester.username }}
+                </span>
+            </dd>
+        </div>
 
+        <div>
+            <dt>Partner</dt>
+            <dd>
+                {% if exchange.partner %}
+                    {{ exchange.partner.get_full_name|default:exchange.partner.username }}
+                    <span class="cell-note">
+                        Faculty ID: {{ exchange.partner.username }}
+                    </span>
+                {% else %}
+                    Not selected
+                {% endif %}
+            </dd>
+        </div>
 
+        {% if exchange.confirmed_at %}
+            <div>
+                <dt>Offered section</dt>
+                <dd>{{ exchange.requester_section }}</dd>
+            </div>
 
-    {% if exchange.confirmed_at %}
-        <h2>Confirmed exchange</h2>
-        <p><strong>Offered section:</strong> {{ exchange.requester_section }}</p>
-        <p><strong>Requested section:</strong> {{ exchange.partner_section }}</p>
-        <p><strong>Reason:</strong> {{ exchange.confirmed_fields.reason }}</p>
-        <p>
-            <strong>Partner response:</strong>
-            {{ exchange.get_partner_response_display }}
-        </p>
-    {% endif %}
+            <div>
+                <dt>Requested section</dt>
+                <dd>{{ exchange.partner_section }}</dd>
+            </div>
 
-    {% if decision %}
-        <h2>Coordinator decision</h2>
-        <p>{{ decision.get_action_display }}</p>
-        {% if decision.reason %}
-            <p><strong>Reason:</strong> {{ decision.reason }}</p>
+            <div>
+                <dt>Reason</dt>
+                <dd>{{ exchange.confirmed_fields.reason }}</dd>
+            </div>
+
+            <div>
+                <dt>Partner response</dt>
+                <dd>{{ exchange.get_partner_response_display }}</dd>
+            </div>
         {% endif %}
-    {% endif %}
+    </dl>
 
     {% if exchange.status == "CONFLICTED" %}
-        <p>
+        <div class="notice warning">
             Assignments changed after confirmation. This exchange was
-            blocked; submit a new request using current assignments.
-        </p>
+            blocked. A new request using current assignments is required.
+        </div>
     {% endif %}
 </section>
 
+{% if timetable %}
+    <section class="card">
+        <h2>Proposed timetable check</h2>
+
+        {% if timetable.blocking_issues %}
+            <div
+                id="timetable-blockers"
+                class="notice warning"
+                role="status"
+            >
+                <strong>This exchange currently has unresolved issues:</strong>
+
+                <ul>
+                    {% for issue in timetable.blocking_issues %}
+                        <li>{{ issue }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <p class="muted">
+                Acceptance and approval are blocked while these issues
+                remain. The partner can still decline, or the requester
+                can cancel the request.
+            </p>
+        {% else %}
+            <p class="notice success">
+                No new timetable overlaps were detected for either
+                faculty member.
+            </p>
+
+            <p class="muted">
+                Timetables will be checked again when the request
+                is accepted and before coordinator approval.
+            </p>
+        {% endif %}
+
+        {% if timetable.existing_conflicts %}
+            <details>
+                <summary>
+                    Existing conflicts unchanged by this exchange
+                </summary>
+
+                <ul>
+                    {% for conflict in timetable.existing_conflicts %}
+                        <li>{{ conflict.message }}</li>
+                    {% endfor %}
+                </ul>
+
+                <p class="muted">
+                    These overlaps already exist. This proposed exchange
+                    does not introduce them.
+                </p>
+            </details>
+        {% endif %}
+    </section>
+{% endif %}
+
 {% if can_confirm %}
-<section class="card">
-    <a class="button"
-       href="{% url 'exchange:request_confirm' exchange.pk %}">
-        Review extracted details
-    </a>
-</section>
+    <section class="card">
+        <a
+            class="button"
+            href="{% url 'exchange:request_confirm' exchange.pk %}"
+        >
+            Review extracted details
+        </a>
+    </section>
 {% endif %}
 
 {% if can_respond %}
-<section class="card">
-    <h2>Your response</h2>
-    <p>Acceptance sends the exchange to the coordinator for review.</p>
+    <section class="card">
+        <h2>Your response</h2>
+        <p>
+            Acceptance sends the exchange to the coordinator for review.
+            It does not change teaching assignments.
+        </p>
 
-    <form method="post"
-          action="{% url 'exchange:request_respond' exchange.pk %}">
-        {% csrf_token %}
-        <button type="submit" name="response" value="ACCEPTED">
-            Accept
-        </button>
-        <button type="submit" name="response" value="DECLINED"
-                class="secondary">
-            Decline
-        </button>
-    </form>
-</section>
+        <form
+            method="post"
+            action="{% url 'exchange:request_respond' exchange.pk %}"
+        >
+            {% csrf_token %}
+
+            {% if can_accept %}
+                <button
+                    type="submit"
+                    name="response"
+                    value="ACCEPTED"
+                >
+                    Accept
+                </button>
+            {% else %}
+                <button
+                    type="button"
+                    aria-describedby="timetable-blockers"
+                    disabled
+                >
+                    Acceptance unavailable
+                </button>
+            {% endif %}
+
+            <button
+                type="submit"
+                name="response"
+                value="DECLINED"
+                class="secondary"
+            >
+                Decline
+            </button>
+        </form>
+    </section>
+{% endif %}
+
+{% if decision %}
+    <section class="card">
+        <h2>Coordinator decision</h2>
+
+        <p>
+            <strong>Decision:</strong>
+            {{ decision.get_action_display }}
+        </p>
+
+        <p>
+            <strong>Coordinator:</strong>
+            {{ decision.coordinator.get_full_name|default:decision.coordinator.username }}
+        </p>
+
+        {% if decision.reason %}
+            <p>
+                <strong>Reason:</strong>
+                {{ decision.reason }}
+            </p>
+        {% endif %}
+
+        <p class="muted">
+            {{ decision.created_at|date:"M j, Y, g:i a T" }}
+        </p>
+    </section>
 {% endif %}
 
 {% if can_cancel %}
-<section class="card">
-    <form method="post"
-          action="{% url 'exchange:request_cancel' exchange.pk %}">
-        {% csrf_token %}
-        <button type="submit" class="secondary">Cancel request</button>
-    </form>
-</section>
+    <section class="card">
+        <form
+            method="post"
+            action="{% url 'exchange:request_cancel' exchange.pk %}"
+        >
+            {% csrf_token %}
+            <button type="submit" class="secondary">
+                Cancel request
+            </button>
+        </form>
+    </section>
 {% endif %}
 
-<section class="card">
-    <h2>Request history</h2>
-
-    <ul>
-        {% for event in history %}
-            <li>
-                {{ event.created_at|date:"M j, Y, g:i a T" }}
-                — {{ event.action }}
-                — {{ event.actor.username|default:"System" }}
-                {% if event.new_state %}
-                    — {{ event.new_state }}
-                {% endif %}
-            </li>
-        {% empty %}
-            <li>No recorded events.</li>
-        {% endfor %}
-    </ul>
-</section>
-
-<p><a href="{% url 'exchange:exchange_list' %}">Back to exchange requests</a></p>
+<p>
+    <a
+        class="button secondary"
+        href="{% url 'exchange:exchange_list' %}"
+    >
+        Back to exchange requests
+    </a>
+</p>
 {% endblock %}

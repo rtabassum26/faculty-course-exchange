@@ -92,7 +92,9 @@ class ExtractionIntegrationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Clarify missing or ambiguous information")
+        self.assertContains(response, 'action="{}"'.format(
+            reverse("exchange:request_correct", args=[self.exchange.pk])
+        ))
 
     def test_fabricated_quote_is_not_applied(self):
         result = make_result()

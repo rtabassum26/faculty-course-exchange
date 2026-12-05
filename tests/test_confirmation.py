@@ -1,11 +1,13 @@
-"""Tests for partner lookup and human confirmation."""
+"""Tests for partner lookup, confirmation, and timetable protection."""
+
+from datetime import time
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
 
-from exchange.models import Course, CourseSection
+from exchange.models import Course, CourseSection, Notification
 from exchange.services.confirmation import confirm_request
 from exchange.services.lookup import candidate_sections
 from exchange.services.requests import submit_request
@@ -39,6 +41,9 @@ class ConfirmationTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.requester,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(10, 30),
         )
         cls.wanted = CourseSection.objects.create(
             section_id="CSE102-F2026-1",
@@ -46,6 +51,9 @@ class ConfirmationTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.partner,
+            weekday=1,
+            start_time=time(11),
+            end_time=time(12, 30),
         )
         cls.other_semester = CourseSection.objects.create(
             section_id="CSE102-S2027-1",
@@ -53,6 +61,9 @@ class ConfirmationTests(TestCase):
             section_number="1",
             semester="Spring 2027",
             assigned_faculty=cls.partner,
+            weekday=1,
+            start_time=time(11),
+            end_time=time(12, 30),
         )
 
     def setUp(self):
@@ -72,6 +83,51 @@ class ConfirmationTests(TestCase):
         }
         arguments.update(overrides)
         return confirm_request(**arguments)
+
+    def add_section(self, *, owner, weekday, start_time, end_time):
+        course = Course.objects.create(
+            code="CSE103",
+            title="Data Structures",
+        )
+
+        return CourseSection.objects.create(
+            section_id="CSE103-F2026-1",
+            course=course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=owner,
+            weekday=weekday,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
+    def assert_unsent(self):
+        """A blocked send must leave the draft and assignments intact."""
+
+        self.exchange.refresh_from_db()
+        self.offered.refresh_from_db()
+        self.wanted.refresh_from_db()
+
+        self.assertEqual(self.exchange.status, RequestStatus.SUBMITTED)
+        self.assertIsNone(self.exchange.partner_id)
+        self.assertIsNone(self.exchange.confirmed_at)
+        self.assertEqual(self.exchange.confirmed_fields, {})
+        self.assertEqual(self.exchange.history.count(), 1)
+
+        self.assertFalse(
+            Notification.objects.filter(request=self.exchange).exists()
+        )
+
+        self.assertEqual(
+            self.offered.assigned_faculty_id,
+            self.requester.pk,
+        )
+        self.assertEqual(
+            self.wanted.assigned_faculty_id,
+            self.partner.pk,
+        )
+        self.assertEqual(self.offered.assignment_version, 1)
+        self.assertEqual(self.wanted.assignment_version, 1)
 
     def test_lookup_returns_only_matching_semester(self):
         candidates = candidate_sections(
@@ -119,9 +175,7 @@ class ConfirmationTests(TestCase):
         with self.assertRaises(ValidationError):
             self.confirm(partner_section_id=self.other_semester.pk)
 
-        self.exchange.refresh_from_db()
-        self.assertEqual(self.exchange.status, RequestStatus.SUBMITTED)
-        self.assertEqual(self.exchange.history.count(), 1)
+        self.assert_unsent()
 
     def test_selected_section_must_match_desired_course(self):
         with self.assertRaises(ValidationError):
@@ -138,3 +192,77 @@ class ConfirmationTests(TestCase):
             self.confirm(reason="Changed reason")
 
         self.assertEqual(self.exchange.history.count(), 2)
+
+    def test_missing_schedule_blocks_sending(self):
+        CourseSection.objects.filter(pk=self.wanted.pk).update(
+            weekday=None,
+            start_time=None,
+            end_time=None,
+        )
+
+        with self.assertRaises(ValidationError) as caught:
+            self.confirm()
+
+        self.assertIn(
+            "schedule",
+            " ".join(caught.exception.messages).lower(),
+        )
+        self.assert_unsent()
+
+    def test_requester_timetable_conflict_blocks_sending(self):
+        self.add_section(
+            owner=self.requester,
+            weekday=1,
+            start_time=time(12),
+            end_time=time(13),
+        )
+
+        with self.assertRaises(ValidationError) as caught:
+            self.confirm()
+
+        self.assertIn(
+            "overlap",
+            " ".join(caught.exception.messages).lower(),
+        )
+        self.assert_unsent()
+
+    def test_partner_timetable_conflict_blocks_sending(self):
+        self.add_section(
+            owner=self.partner,
+            weekday=0,
+            start_time=time(10),
+            end_time=time(11),
+        )
+
+        with self.assertRaises(ValidationError) as caught:
+            self.confirm()
+
+        self.assertIn(
+            "overlap",
+            " ".join(caught.exception.messages).lower(),
+        )
+        self.assert_unsent()
+
+    def test_back_to_back_classes_allow_sending(self):
+        self.add_section(
+            owner=self.requester,
+            weekday=1,
+            start_time=time(12, 30),
+            end_time=time(14),
+        )
+
+        exchange = self.confirm()
+
+        self.assertEqual(exchange.status, RequestStatus.AWAITING_PARTNER)
+
+    def test_outgoing_section_is_removed_before_checking_overlap(self):
+        # These sections overlap, but neither faculty will retain both.
+        CourseSection.objects.filter(pk=self.wanted.pk).update(
+            weekday=0,
+            start_time=time(9, 30),
+            end_time=time(11),
+        )
+
+        exchange = self.confirm()
+
+        self.assertEqual(exchange.status, RequestStatus.AWAITING_PARTNER)

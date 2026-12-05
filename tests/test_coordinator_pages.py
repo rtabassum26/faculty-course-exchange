@@ -1,11 +1,13 @@
 """Browser tests for coordinator review and decisions."""
 
+from datetime import time
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from exchange.models import Course, CourseSection, Decision
+from exchange.models import Course, CourseSection, Decision, Notification
 from exchange.services.confirmation import confirm_request
 from exchange.services.requests import submit_request
 from exchange.services.responses import respond_to_request
@@ -51,6 +53,9 @@ class CoordinatorPageTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.requester,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(10, 30),
         )
         cls.wanted = CourseSection.objects.create(
             section_id="CSE102-F2026-1",
@@ -58,6 +63,9 @@ class CoordinatorPageTests(TestCase):
             section_number="1",
             semester="Fall 2026",
             assigned_faculty=cls.partner,
+            weekday=1,
+            start_time=time(11),
+            end_time=time(12, 30),
         )
 
     def setUp(self):
@@ -87,6 +95,23 @@ class CoordinatorPageTests(TestCase):
             args=[self.exchange.pk],
         )
 
+    def add_conflicting_section(self):
+        course = Course.objects.create(
+            code="CSE103",
+            title="Data Structures",
+        )
+
+        return CourseSection.objects.create(
+            section_id="CSE103-F2026-1",
+            course=course,
+            section_number="1",
+            semester="Fall 2026",
+            assigned_faculty=self.requester,
+            weekday=1,
+            start_time=time(12),
+            end_time=time(13),
+        )
+
     def test_review_displays_sources_and_current_assignments(self):
         response = self.client.get(self.url("request_review"))
 
@@ -95,6 +120,21 @@ class CoordinatorPageTests(TestCase):
         self.assertContains(response, self.offered.section_id)
         self.assertContains(response, self.wanted.section_id)
         self.assertContains(response, "Teaching interests.")
+        self.assertTrue(response.context["can_approve"])
+
+    def test_supporting_records_use_readable_fields_instead_of_json(self):
+        response = self.client.get(self.url("request_review"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Supporting records")
+        self.assertContains(response, "Verified timetable checks")
+
+        for source in response.context["summary_sources"]:
+            self.assertIn("title", source)
+            self.assertIn("fields", source)
+
+        self.assertNotContains(response, "<pre")
+        self.assertNotIn("history", response.context)
 
     def test_faculty_cannot_review_or_decide(self):
         self.client.force_login(self.requester)
@@ -212,3 +252,82 @@ class CoordinatorPageTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Decision.objects.exists())
+
+    def test_timetable_conflict_disables_approval_on_review_page(self):
+        self.add_conflicting_section()
+
+        response = self.client.get(self.url("request_review"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["can_decide"])
+        self.assertFalse(response.context["can_approve"])
+        self.assertTrue(
+            response.context["timetable"]["blocking_issues"]
+        )
+
+    def test_direct_approval_post_cannot_bypass_timetable_check(self):
+        self.add_conflicting_section()
+
+        notice_ids = set(
+            Notification.objects.filter(
+                request=self.exchange,
+            ).values_list("pk", flat=True)
+        )
+
+        response = self.client.post(
+            self.url("request_decide"),
+            {"action": "APPROVE"},
+        )
+
+        self.assertEqual(response.status_code, 409)
+
+        self.exchange.refresh_from_db()
+        self.offered.refresh_from_db()
+        self.wanted.refresh_from_db()
+
+        self.assertEqual(
+            self.exchange.status,
+            RequestStatus.PENDING_REVIEW,
+        )
+        self.assertFalse(Decision.objects.exists())
+        self.assertEqual(self.exchange.history.count(), 3)
+        self.assertEqual(
+            self.offered.assigned_faculty_id,
+            self.requester.pk,
+        )
+        self.assertEqual(
+            self.wanted.assigned_faculty_id,
+            self.partner.pk,
+        )
+        self.assertEqual(self.offered.assignment_version, 1)
+        self.assertEqual(self.wanted.assignment_version, 1)
+
+        self.assertSetEqual(
+            set(
+                Notification.objects.filter(
+                    request=self.exchange,
+                ).values_list("pk", flat=True)
+            ),
+            notice_ids,
+        )
+
+    def test_rejection_remains_available_with_timetable_conflict(self):
+        self.add_conflicting_section()
+
+        response = self.client.post(
+            self.url("request_decide"),
+            {
+                "action": "REJECT",
+                "reason": "The proposed timetable has a conflict.",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.exchange.refresh_from_db()
+        self.assertEqual(self.exchange.status, RequestStatus.REJECTED)
+        self.assertEqual(
+            self.exchange.decision.reason,
+            "The proposed timetable has a conflict.",
+        )
