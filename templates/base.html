@@ -8,37 +8,27 @@
     <link rel="stylesheet" href="{% static 'css/styles.css' %}">
 </head>
 <body>
-    <header class="site-header">
-        <a class="brand" href="{% url 'exchange:dashboard' %}">
-            Faculty Course Exchange
-        </a>
-
-        {% if user.is_authenticated %}
-            <div class="account">
-                <span>{{ user.username }}</span>
-                <form method="post" action="{% url 'logout' %}">
-                    {% csrf_token %}
-                    <button type="submit" class="secondary">Log out</button>
-                </form>
-            </div>
-        {% endif %}
-    </header>
-
-    <main class="container">
-        {% if messages %}
-            <div aria-live="polite">
-                {% for message in messages %}
-                    <p class="notice">{{ message }}</p>
-                {% endfor %}
-            </div>
-        {% endif %}
-
-        {% block content %}{% endblock %}
-    </main>
-
-    <footer class="container footer">
-        Academic prototype using synthetic records.
-        Assignment changes require coordinator approval.
-    </footer>
+<header class="site-header">
+    <a class="brand" href="{% url 'exchange:dashboard' %}"><span class="brand-mark">CE</span><span>Faculty Course Exchange<small>Teaching assignments, connected.</small></span></a>
+    {% if user.is_authenticated %}
+    <div class="account"><span>{{ user.get_full_name|default:user.username }}</span>
+        <a href="{% url 'password_change' %}">Change password</a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="secondary compact">Log out</button></form>
+    </div>
+    {% endif %}
+</header>
+{% if user.is_authenticated %}
+<nav class="main-nav" aria-label="Main navigation">
+    <a href="{% url 'exchange:dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+    {% if nav_faculty %}<a href="{% url 'exchange:request_create' %}" {% if request.resolver_match.url_name == 'request_create' %}aria-current="page"{% endif %}>New exchange request</a>{% endif %}
+    <a href="{% url 'exchange:exchange_list' %}" {% if request.resolver_match.url_name == 'exchange_list' %}aria-current="page"{% endif %}>{% if nav_coordinator %}Review requests{% else %}Exchange requests{% endif %}</a>
+    <a href="{% url 'exchange:notifications' %}" {% if request.resolver_match.url_name == 'notifications' %}aria-current="page"{% endif %}>Notifications {% if unread_notifications %}<span class="badge" aria-label="{{ unread_notifications }} unread notifications">{{ unread_notifications }}</span>{% endif %}</a>
+</nav>
+{% endif %}
+<main class="container">
+    {% if messages %}<div aria-live="polite">{% for message in messages %}<p class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+    {% block content %}{% endblock %}
+</main>
+<footer class="container footer">Academic prototype · Synthetic data · Coordinator approval required for assignment changes</footer>
 </body>
 </html>
