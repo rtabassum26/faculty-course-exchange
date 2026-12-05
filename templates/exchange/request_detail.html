@@ -13,8 +13,7 @@
         {{ exchange.partner.username|default:"Not selected" }}
     </p>
 
-    <h2>Original request</h2>
-    <p style="white-space: pre-wrap;">{{ exchange.original_text }}</p>
+
 
     {% if exchange.confirmed_at %}
         <h2>Confirmed exchange</h2>
@@ -47,7 +46,7 @@
 <section class="card">
     <a class="button"
        href="{% url 'exchange:request_confirm' exchange.pk %}">
-        Find partners and confirm
+        Review extracted details
     </a>
 </section>
 {% endif %}
@@ -100,5 +99,5 @@
     </ul>
 </section>
 
-<p><a href="{% url 'exchange:dashboard' %}">Back to dashboard</a></p>
+<p><a href="{% url 'exchange:exchange_list' %}">Back to exchange requests</a></p>
 {% endblock %}

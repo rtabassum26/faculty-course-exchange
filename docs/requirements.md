@@ -1,5 +1,7 @@
 # Requirements: AI-Assisted Faculty Course Exchange Management
 
+> Update: the first review changes supersede the manual lookup UI and single-course demo data. See [feedback_update.md](feedback_update.md) for the implemented workflow, migrations, credentials, and current test coverage.
+
 **Status:** Planned prototype requirements; implementation and validation are pending.
 
 **Baseline:** The simplified scope in `docs/project_plan.md`. This document defines behavior and acceptance criteria, not Python dependencies. Dependencies belong in `requirements.txt`.

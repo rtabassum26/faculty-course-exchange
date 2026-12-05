@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Exchange requests | Faculty Course Exchange{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">EXCHANGE ACTIVITY</p><h1>{% if is_coordinator %}Review requests{% else %}Your exchange requests{% endif %}</h1><p class="muted">Track progress, respond to incoming offers, and view completed exchanges.</p></div></div>
+{% if is_coordinator %}{% include "exchange/request_table.html" with records=exchange_requests %}
+{% else %}<section class="card"><h2>Sent requests</h2>{% include "exchange/request_table.html" with records=outgoing %}</section><section class="card"><h2>Incoming requests</h2>{% include "exchange/request_table.html" with records=incoming %}</section>{% endif %}
+{% endblock %}

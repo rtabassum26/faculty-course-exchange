@@ -1,21 +1,6 @@
 {% extends "base.html" %}
-
-{% block title %}New request | Faculty Course Exchange{% endblock %}
-
+{% block title %}New exchange request | Faculty Course Exchange{% endblock %}
 {% block content %}
-<section class="card">
-    <h1>Request a course exchange</h1>
-    <p>
-        First, describe your request. Saving it does not contact a partner
-        or change any teaching assignments.
-    </p>
-
-    <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
-
-        <button type="submit">Save request</button>
-        <a href="{% url 'exchange:dashboard' %}">Back to dashboard</a>
-    </form>
-</section>
+<div class="page-heading"><div><p class="eyebrow">NEW EXCHANGE</p><h1>Describe the change you need</h1><p class="muted">AI extracts the details. The system finds matching faculty. You choose whom to contact.</p></div></div>
+<section class="card form-card"><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Extract request details with AI</button></form><p class="muted">Review the extracted details before sending. Assignment changes still require partner consent and coordinator approval.</p></section>
 {% endblock %}

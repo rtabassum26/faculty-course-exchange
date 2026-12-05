@@ -1,41 +1,7 @@
 {% extends "base.html" %}
-
 {% block title %}Coordinator dashboard | Faculty Course Exchange{% endblock %}
-
 {% block content %}
-<h1>Coordinator dashboard</h1>
-<p>{{ pending_count }} request{{ pending_count|pluralize }} awaiting review.</p>
-
-<section class="card">
-    <h2>Exchange requests</h2>
-
-    <div class="table-wrapper">
-        <table>
-            <thead>
-                <tr>
-                    <th>Request</th>
-                    <th>Requester</th>
-                    <th>Partner</th>
-                    <th>Status</th>
-                    <th>Submitted</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for exchange in exchange_requests %}
-                    <tr>
-                        <td><a href="{% url 'exchange:request_review' exchange.pk %}">#{{ exchange.pk }}</a></td>
-                        <td>{{ exchange.requester.username }}</td>
-                        <td>{{ exchange.partner.username|default:"Not selected" }}</td>
-                        <td>{{ exchange.get_status_display }}</td>
-                        <td>{{ exchange.created_at|date:"M j, Y, g:i a T" }}</td>
-                    </tr>
-                {% empty %}
-                    <tr>
-                        <td colspan="5">No exchange requests yet.</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</section>
+<div class="page-heading"><div><p class="eyebrow">COORDINATOR WORKSPACE</p><h1>Exchange overview</h1><p class="muted">Review faculty agreements and make the final assignment decisions.</p></div><span class="role-tag">Coordinator</span></div>
+<div class="stats-grid"><div class="stat"><span>Awaiting review</span><strong>{{ pending_count }}</strong></div><div class="stat"><span>Total requests</span><strong>{{ total_count }}</strong></div><div class="stat"><span>Approved exchanges</span><strong>{{ approved_count }}</strong></div></div>
+<section class="card"><h2>Your review queue</h2><p>{{ pending_count }} request{{ pending_count|pluralize }} awaiting review. Open the request list to inspect consent, current assignments, and AI summaries.</p><a class="button" href="{% url 'exchange:exchange_list' %}">Open review requests</a></section>
 {% endblock %}

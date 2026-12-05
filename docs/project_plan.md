@@ -1,5 +1,7 @@
 # AI-Assisted Faculty Course Exchange Management
 
+> Update: the first review changes supersede the manual lookup UI and single-course demo data. See [feedback_update.md](feedback_update.md) for the implemented workflow, migrations, credentials, and current test coverage.
+
 ## Purpose
 
 Build a small web application that helps faculty request a course exchange after teaching assignments have been published. Faculty describe their request, confirm AI-extracted details, select an exchange partner, and track the request. The partner responds, and a coordinator makes the final decision using current records and an AI-generated review summary.
