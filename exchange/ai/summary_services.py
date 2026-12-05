@@ -79,6 +79,9 @@ def read_review_sources(*, coordinator, request_id):
             "semester": section.semester,
             "current_owner": section.assigned_faculty.username,
             "assignment_version": section.assignment_version,
+            "weekday": section.get_weekday_display() if section.weekday is not None else None,
+            "start_time": section.start_time.isoformat() if section.start_time else None,
+            "end_time": section.end_time.isoformat() if section.end_time else None,
         }
 
     return sources

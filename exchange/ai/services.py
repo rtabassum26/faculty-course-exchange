@@ -125,7 +125,8 @@ def _store_extraction(
 
     if succeeded:
         exchange.extracted_fields = candidate_content
-        exchange.save(update_fields=["extracted_fields", "updated_at"])
+        exchange.draft_fields = {}
+        exchange.save(update_fields=["extracted_fields", "draft_fields", "updated_at"])
 
     record_event(
         request=exchange,
